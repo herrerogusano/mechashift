@@ -68,8 +68,9 @@ export function TransformStage() {
   useEffect(() => () => controller.dispose(), [controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, () => "vehicle" as const);
 
+  // `data-webgl="ready"` cuando la GPU ha completado el primer fotograma (ver `gpu-ready.ts`).
   const [hasRendered, setHasRendered] = useState(false);
-  const handleFirstFrame = useCallback(() => setHasRendered(true), []);
+  const handleReady = useCallback(() => setHasRendered(true), []);
 
   const fadeRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
@@ -176,7 +177,7 @@ export function TransformStage() {
               rig={CAR_RIG}
               debug={debug}
               reducedMotion={reducedMotion}
-              onFirstFrame={handleFirstFrame}
+              onReady={handleReady}
               onProgressFrame={debug ? handleProgressFrame : undefined}
             />
           </Canvas>

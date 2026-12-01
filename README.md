@@ -6,7 +6,7 @@ Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o c
 
 ## Diagnóstico
 
-Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación y los ejes de cada pieza. En este modo la cámara no gira sola ni el robot se balancea, y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
+Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación y los ejes de cada pieza. En este modo la cámara no gira sola ni el robot se balancea; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija, de modo que todas las poses se ven desde el mismo punto; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
 
 ## Requisitos
 

@@ -6,6 +6,7 @@ import { diffRatio, nonUniformRatio } from "./utils/pixels";
 import {
   captureWhenSettled,
   durationFromInput,
+  maxFrameGap,
   openScene,
   readStateTransitions,
   recordStateTransitions,
@@ -85,6 +86,7 @@ test.describe("transformación del coche", () => {
     const back = durationFromInput(transitions, "vehicle", 1);
     testInfo.annotations.push({ type: "ida (ms)", description: forward.toFixed(0) });
     testInfo.annotations.push({ type: "vuelta (ms)", description: back.toFixed(0) });
+    testInfo.annotations.push({ type: "mayor hueco entre fotogramas", description: await maxFrameGap(page) });
     expect(forward).toBeGreaterThanOrEqual(FORWARD_DURATION_MS);
     expect(forward).toBeLessThanOrEqual(FORWARD_DURATION_MAX_MS);
     expect(back).toBeLessThan(forward);
@@ -181,6 +183,7 @@ test.describe("transformación del coche", () => {
       const transitions = await readStateTransitions(page);
       const forward = durationFromInput(transitions, "robot", 0);
       testInfo.annotations.push({ type: "ida con movimiento reducido (ms)", description: forward.toFixed(0) });
+      testInfo.annotations.push({ type: "mayor hueco entre fotogramas", description: await maxFrameGap(page) });
       expect(forward).toBeLessThan(REDUCED_MOTION_MAX_MS);
       expect(statesOnly(transitions)).toEqual(["transforming", "robot", "reverting", "vehicle"]);
       expect(errors).toEqual([]);

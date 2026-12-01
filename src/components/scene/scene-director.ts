@@ -126,6 +126,8 @@ export class SceneDirector {
   private pipeline: RenderPipeline | null = null;
   private cameraPath: ((p: number) => OrbitPose) | null = null;
   private prevFraming: number;
+  /** El diagnóstico ha fijado el encuadre de robot. */
+  private scrubFramed = false;
   private shake = 0;
   private flags: DirectorFlags = { debug: false, reducedMotion: false };
 
@@ -348,22 +350,38 @@ export class SceneDirector {
       return;
     }
     if (this.controller.scrubbing) {
-      // Diagnóstico: la pose cambia y la cámara se queda donde está.
-      this.prevFraming = framing;
+      // Diagnóstico: encuadre de robot fijo, sea cual sea el progreso. El robot
+      // cabe entero y todas las poses se ven con la misma cámara (así las
+      // capturas del deslizador solo difieren por las poses).
+      const df = 1 - this.prevFraming;
+      if (Math.abs(df) >= FRAMING_EPSILON) {
+        this.applyFramingStep(camera, controls, df);
+        this.prevFraming = 1;
+      }
+      this.scrubFramed = true;
     } else {
+      if (this.scrubFramed) {
+        // Al reanudar la animación tras el diagnóstico, el encuadre sigue desde aquí.
+        this.prevFraming = framing;
+        this.scrubFramed = false;
+      }
       const df = framing - this.prevFraming;
       if (Math.abs(df) >= FRAMING_EPSILON) {
         this.prevFraming = framing;
-        const next = framingStep(
-          { position: toVec3(camera.position), target: toVec3(controls.target) },
-          df,
-          this.controller.reducedMotion,
-        );
-        controls.target.set(...next.target);
-        camera.position.set(...next.position);
+        this.applyFramingStep(camera, controls, df);
       }
     }
     controls.update(dt);
+  }
+
+  private applyFramingStep(camera: Camera, controls: OrbitControls, df: number): void {
+    const next = framingStep(
+      { position: toVec3(camera.position), target: toVec3(controls.target) },
+      df,
+      this.controller.reducedMotion,
+    );
+    controls.target.set(...next.target);
+    camera.position.set(...next.position);
   }
 
   private lockIn(): void {

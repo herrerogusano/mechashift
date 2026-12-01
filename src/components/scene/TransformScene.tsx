@@ -1,13 +1,14 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import type { Group, PointLight } from "three";
 
 import type { Finish, ZoneColors } from "@/lib/finishes/types";
 import type { Rig } from "@/lib/rigs/types";
 
 import { FinishLights } from "./FinishLights";
+import { GpuReadyProbe } from "./gpu-ready";
 import { RigModel } from "./RigModel";
 import { SceneDirector } from "./scene-director";
 import type { TransformController } from "./transform-controller";
@@ -29,8 +30,11 @@ interface TransformSceneProps {
   /** Diagnóstico: ejes de las piezas, sin giro automático ni balanceo. */
   readonly debug: boolean;
   readonly reducedMotion: boolean;
-  /** Se llama una vez, cuando el primer fotograma ya está en el lienzo. */
-  readonly onFirstFrame: () => void;
+  /**
+   * Se llama una vez, cuando la GPU ha terminado el primer fotograma (incluida
+   * la compilación inicial de shaders), no solo cuando se ha encolado.
+   */
+  readonly onReady: () => void;
   /** Se llama en cada fotograma con el progreso dibujado. */
   readonly onProgressFrame?: (progress: number) => void;
 }
@@ -46,7 +50,7 @@ export function TransformScene({
   rig,
   debug,
   reducedMotion,
-  onFirstFrame,
+  onReady,
   onProgressFrame,
 }: TransformSceneProps) {
   const get = useThree((s) => s.get);
@@ -69,13 +73,11 @@ export function TransformScene({
     [director],
   );
 
-  const rendered = useRef(false);
+  const gpuReady = useMemo(() => new GpuReadyProbe(), []);
+  useEffect(() => () => gpuReady.dispose(get().gl.getContext()), [gpuReady, get]);
   useFrame((state, delta) => {
     const progress = director.frame(state, delta, state.clock.elapsedTime);
-    if (!rendered.current) {
-      rendered.current = true;
-      onFirstFrame();
-    }
+    if (gpuReady.afterRender(state.gl.getContext())) onReady();
     onProgressFrame?.(progress);
   }, RENDER_PRIORITY);
 
