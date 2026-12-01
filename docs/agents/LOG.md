@@ -1,0 +1,5 @@
+# Registro de rondas Develop → Testing
+
+| Fecha | Tarea | Ronda | Veredicto | Informe |
+|---|---|---|---|---|
+| 2026-12-01 | 00 · proyecto base | 1 | PASS | [00-r1](reviews/00-r1.md) |
