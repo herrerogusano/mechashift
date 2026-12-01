@@ -75,8 +75,10 @@ Develop debe cumplir todas. Cada una lleva el comando o el método de verificaci
 La búsqueda siguiente, en todo el repositorio salvo este archivo, debe devolver cero resultados:
 
 ```bash
-git grep -n -i -w -E "transformers?|autobots?|decepticons?|optimus|bumblebee|megatron|cybertron|hasbro|takara|gobots?|ghost ?rider|marvel|gundam|zords?|power ?rangers|lego|tonka|hot ?wheels|matchbox" -- . ':!.claude/agents/testing.md'
+git grep -n -i -w -E "transformers?|autobots?|decepticons?|optimus|bumblebee|megatron|cybertron|hasbro|takara|gobots?|ghost ?rider|marvel|gundam|zords?|power ?rangers|lego|tonka|hot ?wheels|matchbox" -- . ':!.claude/agents/testing.md' ':!docs/agents/reviews/'
 ```
+
+Se excluyen los informes de revisión porque citan el propio patrón.
 
 Además, revisa a ojo los nombres de los vehículos, acabados y textos de la interfaz nuevos de la tarea.
 
