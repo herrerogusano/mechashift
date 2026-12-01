@@ -56,7 +56,7 @@ Develop debe cumplir todas. Cada una lleva el comando o el método de verificaci
 
 - `gitleaks detect --redact` sin hallazgos en todo el historial.
 - `.env*` ignorado por git (`git check-ignore .env.local`).
-- Ninguna `sb_secret_`, `service_role` ni token JWT en el repositorio ni en el bundle de cliente: `git grep -n -E "sb_secret_|service_role|eyJhbGciOi"` y la misma búsqueda sobre `.next/static` tras el build, sin resultados.
+- Ninguna `sb_secret_`, `service_role` ni token JWT en el repositorio ni en el bundle de cliente: `git grep -n -E "sb_secret_|service_role|eyJhbGciOi" -- . ':!.claude/agents/' ':!docs/agents/reviews/'` y la misma búsqueda sobre `.next/static` tras el build, sin resultados. Se excluyen las instrucciones de los agentes y los informes de revisión porque enuncian o citan la propia regla; gitleaks sigue cubriéndolos.
 
 ### G7 — Seguridad de datos
 
@@ -75,8 +75,10 @@ Develop debe cumplir todas. Cada una lleva el comando o el método de verificaci
 La búsqueda siguiente, en todo el repositorio salvo este archivo, debe devolver cero resultados:
 
 ```bash
-git grep -n -i -w -E "transformers?|autobots?|decepticons?|optimus|bumblebee|megatron|cybertron|hasbro|takara|gobots?|ghost ?rider|marvel|gundam|zords?|power ?rangers|lego|tonka|hot ?wheels|matchbox" -- . ':!.claude/agents/testing.md'
+git grep -n -i -w -E "transformers?|autobots?|decepticons?|optimus|bumblebee|megatron|cybertron|hasbro|takara|gobots?|ghost ?rider|marvel|gundam|zords?|power ?rangers|lego|tonka|hot ?wheels|matchbox" -- . ':!.claude/agents/testing.md' ':!docs/agents/reviews/'
 ```
+
+Se excluyen los informes de revisión porque citan el propio patrón.
 
 Además, revisa a ojo los nombres de los vehículos, acabados y textos de la interfaz nuevos de la tarea.
 
