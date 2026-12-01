@@ -1,5 +1,5 @@
 /**
- * Detección de soporte WebGL para la sonda.
+ * Detección de soporte WebGL para la escena 3D.
  *
  * `three` (r163 en adelante) solo admite WebGL 2, así que es el único contexto
  * que se comprueba. La función recibe la fábrica de lienzos para poder
