@@ -1,0 +1,33 @@
+# Dependencias y builds
+node_modules/
+.next/
+out/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Variables de entorno (nunca se suben)
+.env*
+!.env.example
+
+# Pruebas
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Vercel y Supabase locales
+.vercel/
+supabase/.temp/
+supabase/.branches/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/
+
+# Configuración local de Claude Code
+.claude/settings.local.json

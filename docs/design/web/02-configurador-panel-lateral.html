@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MechaShift · Maqueta 2: Configurador con panel lateral</title>
+<meta name="description" content="Maqueta 2 de 5 de la web de MechaShift: Configurador con panel lateral. Pantalla principal, garaje e inicio de sesión, en escritorio y en móvil.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* Tablero de presentación de la maqueta (no forma parte del diseño) */
+  .board { font-family: 'Inter', system-ui, sans-serif; color: #e9e9ee; }
+  .board * { box-sizing: border-box; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #15161b; border: 1px solid #2a2c35; }
+  .bar h1 { font-size: 15px; font-weight: 700; margin: 0; }
+  .bar p { margin: 2px 0 0; font-size: 12px; color: #9a9caa; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: #0d0e12; border: 1px solid #2a2c35; }
+  .seg button { font: 600 12px 'Inter', system-ui, sans-serif; color: #b9bbc8; background: none; border: 0; padding: 7px 11px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #e9e9ee; color: #111; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .viewport { position: relative; height: 540px; margin-top: 10px; border-radius: 12px; background: repeating-linear-gradient(45deg, #121318 0 12px, #15161c 12px 24px); border: 1px solid #2a2c35; overflow: hidden; }
+  .frame { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; overflow: hidden; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.55); display: none; }
+  .frame.show { display: block; }
+  .frame.d { width: 1280px; height: 800px; }
+  .frame.m { width: 390px; height: 844px; border-radius: 36px; outline: 10px solid #050507; }
+  .frame > .screen { width: 100%; height: 100%; }
+  .screen img { display: block; }
+.s2 { position: relative; width: 100%; height: 100%; overflow: hidden; background: #f5f3ef; color: #17171c; font-family: 'Manrope', system-ui, sans-serif; display: flex; flex-direction: column; }
+.s2 button { font: inherit; color: inherit; cursor: pointer; }
+.s2 .hdr { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 28px; background: #fff; border-bottom: 1px solid #e7e3dc; flex: none; }
+.s2 .logo { font-weight: 800; font-size: 19px; letter-spacing: -.01em; }
+.s2 .logo span { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 3px; background: #e4573d; transform: rotate(45deg); }
+.s2 .nav { display: flex; gap: 26px; font-size: 14px; font-weight: 600; color: #6b6a72; }
+.s2 .nav a.on { color: #17171c; box-shadow: 0 2px 0 #e4573d; padding-bottom: 4px; }
+.s2 .acct { padding: 8px 14px; border-radius: 10px; border: 1px solid #e7e3dc; background: #fff; font-size: 13px; font-weight: 600; }
+.s2 .body { flex: 1; display: grid; grid-template-columns: 1fr 400px; min-height: 0; }
+.s2 .stage { position: relative; overflow: hidden; }
+.s2 .stage img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); }
+.s2 .stage .lbl { position: absolute; left: 24px; top: 22px; }
+.s2 .stage .lbl small { display: block; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: rgba(23,23,28,.55); }
+.s2 .stage .lbl strong { font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.s2 .stage .ctrl { position: absolute; left: 24px; bottom: 24px; display: flex; gap: 10px; align-items: center; }
+.s2 .go { height: 56px; padding: 0 30px; border: 0; border-radius: 14px; background: #17171c; color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 12px 24px rgba(0,0,0,.18); }
+.s2 .ghost { height: 56px; padding: 0 18px; border-radius: 14px; border: 1px solid rgba(23,23,28,.15); background: rgba(255,255,255,.75); font-weight: 600; font-size: 14px; }
+.s2 .stage .rot { position: absolute; right: 24px; bottom: 30px; font-size: 12px; color: rgba(23,23,28,.6); }
+.s2 .panel { background: #fff; border-left: 1px solid #e7e3dc; display: flex; flex-direction: column; min-height: 0; }
+.s2 .steps { flex: 1; overflow: hidden; padding: 22px 24px; }
+.s2 .tabsm { display: none; }
+.s2 .step { margin-bottom: 22px; }
+.s2 .step h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 14px; font-weight: 800; }
+.s2 .step h3 em { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #17171c; color: #fff; font-size: 11px; font-style: normal; }
+.s2 .step h3 small { margin-left: auto; font-weight: 600; color: #8b8a92; font-size: 12px; }
+.s2 .veh { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.s2 .veh-b { display: grid; justify-items: center; gap: 6px; padding: 12px 0 10px; border-radius: 12px; border: 1px solid #e7e3dc; background: #faf9f7; font-size: 12px; font-weight: 600; color: #55545c; }
+.s2 .veh-b svg { width: 40px; height: 20px; }
+.s2 .veh-b.on { border-color: #17171c; background: #fff; color: #17171c; box-shadow: 0 0 0 1px #17171c; }
+.s2 .acab { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.s2 .acab-b { display: grid; justify-items: center; gap: 6px; padding: 8px 0; border-radius: 12px; border: 1px solid #e7e3dc; background: #faf9f7; font-size: 11px; font-weight: 600; }
+.s2 .acab-b i { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.65), transparent 40%), linear-gradient(135deg, var(--a) 55%, var(--b) 55%); }
+.s2 .acab-b.on { border-color: #17171c; box-shadow: 0 0 0 1px #17171c; background: #fff; }
+.s2 .zonas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.s2 .zona { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid #e7e3dc; background: #faf9f7; text-align: left; }
+.s2 .zona i { width: 28px; height: 28px; border-radius: 8px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); flex: none; }
+.s2 .zona span { font-size: 13px; font-weight: 700; }
+.s2 .zona code { margin-left: auto; font-size: 11px; color: #8b8a92; }
+.s2 .pals { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-top: 10px; }
+.s2 .pal { height: 30px; padding: 0; border-radius: 8px; border: 1px solid #e7e3dc; overflow: hidden; background: none; }
+.s2 .pal i { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, var(--c1) 25%, var(--c2) 25% 50%, var(--c3) 50% 75%, var(--c4) 75%); }
+.s2 .foot { display: flex; gap: 10px; align-items: center; padding: 16px 24px; border-top: 1px solid #e7e3dc; }
+.s2 .foot p { margin: 0; flex: 1; font-size: 12px; color: #8b8a92; line-height: 1.4; }
+.s2 .foot p b { display: block; color: #17171c; font-size: 14px; }
+.s2 .primary { height: 48px; padding: 0 20px; border: 0; border-radius: 12px; background: #e4573d; color: #fff; font-weight: 800; font-size: 14px; }
+/* Garaje */
+.s2 .gwrap { flex: 1; padding: 30px 40px; overflow: hidden; }
+.s2 .ghead { display: flex; align-items: end; justify-content: space-between; margin-bottom: 22px; }
+.s2 .ghead h1 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: -.02em; }
+.s2 .ghead p { margin: 4px 0 0; color: #6b6a72; }
+.s2 .cap { width: 260px; font-size: 13px; font-weight: 700; }
+.s2 .cap span { display: block; height: 8px; margin-top: 8px; border-radius: 8px; background: #ebe7e0; overflow: hidden; }
+.s2 .cap span::after { content: ''; display: block; width: 30%; height: 100%; background: #e4573d; }
+.s2 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.s2 .card { background: #fff; border: 1px solid #e7e3dc; border-radius: 16px; overflow: hidden; }
+.s2 .thumb { height: 150px; overflow: hidden; background: #ebe7e0; }
+.s2 .thumb img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.06); }
+.s2 .meta { padding: 12px 14px 0; }
+.s2 .meta h3 { margin: 0; font-size: 16px; font-weight: 800; }
+.s2 .sub { margin: 2px 0 8px; font-size: 12px; color: #6b6a72; }
+.s2 .dots { display: flex; gap: 4px; }
+.s2 .dots i { width: 16px; height: 16px; border-radius: 5px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.1); }
+.s2 .count { margin: 8px 0 0; font-size: 12px; color: #8b8a92; }
+.s2 .acts { display: flex; gap: 6px; padding: 12px 14px 14px; }
+.s2 .acts button { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid #e7e3dc; background: #fff; font-size: 13px; font-weight: 700; }
+.s2 .acts .act-load { background: #17171c; border-color: #17171c; color: #fff; }
+.s2 .card.empty { display: grid; place-items: center; border-style: dashed; background: transparent; }
+.s2 .card.empty .thumb { display: none; }
+.s2 .card.empty .meta { text-align: center; padding: 14px; }
+/* Login */
+.s2 .split { flex: 1; display: grid; grid-template-columns: 1.1fr 1fr; min-height: 0; }
+.s2 .hero { position: relative; overflow: hidden; }
+.s2 .hero img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.05); }
+.s2 .hero p { position: absolute; left: 32px; bottom: 30px; margin: 0; max-width: 360px; font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+.s2 .formcol { display: grid; place-items: center; background: #fff; }
+.s2 .formbox { width: 360px; }
+.s2 .formbox h1 { margin: 0 0 6px; font-size: 30px; font-weight: 800; letter-spacing: -.02em; }
+.s2 .formbox > p { margin: 0 0 22px; color: #6b6a72; }
+.s2 .tabs { display: flex; gap: 20px; margin-bottom: 20px; border-bottom: 1px solid #e7e3dc; }
+.s2 .tabs button { padding: 0 0 10px; border: 0; background: none; font-weight: 700; color: #8b8a92; }
+.s2 .tabs .on { color: #17171c; box-shadow: 0 2px 0 #e4573d; }
+.s2 .fld { display: block; margin-bottom: 14px; }
+.s2 .fld span { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+.s2 .fld input { width: 100%; padding: 13px 14px; border-radius: 12px; border: 1px solid #dcd7cf; background: #faf9f7; font: inherit; }
+.s2 .btn-primary { width: 100%; margin-top: 4px; padding: 15px; border: 0; border-radius: 12px; background: #17171c; color: #fff; font-weight: 800; font-size: 15px; }
+.s2 .note { margin: 14px 0 0; font-size: 12px; line-height: 1.5; color: #8b8a92; }
+/* Móvil */
+.frame.m .s2 .hdr { height: auto; padding: 50px 18px 12px; }
+.frame.m .s2 .nav { display: none; }
+.frame.m .s2 .body { grid-template-columns: 1fr; grid-template-rows: 310px 1fr; }
+.frame.m .s2 .stage img { transform: scale(1.35); }
+.frame.m .s2 .stage .lbl { left: 16px; top: 14px; }
+.frame.m .s2 .stage .lbl strong { font-size: 22px; }
+.frame.m .s2 .stage .ctrl, .frame.m .s2 .stage .rot { display: none; }
+.frame.m .s2 .panel { border-left: 0; border-radius: 22px 22px 0 0; margin-top: -18px; position: relative; box-shadow: 0 -10px 30px rgba(0,0,0,.08); }
+.frame.m .s2 .panel::before { content: ''; display: block; width: 40px; height: 4px; margin: 10px auto 0; border-radius: 4px; background: #dcd7cf; }
+.frame.m .s2 .tabsm { display: flex; gap: 6px; padding: 12px 16px 0; }
+.frame.m .s2 .tabsm button { flex: 1; padding: 9px 0; border-radius: 10px; border: 1px solid #e7e3dc; background: #faf9f7; font-size: 13px; font-weight: 700; }
+.frame.m .s2 .tabsm .on { background: #17171c; border-color: #17171c; color: #fff; }
+.frame.m .s2 .steps { padding: 14px 16px; }
+.frame.m .s2 .step:not(.s-acab) { display: none; }
+.frame.m .s2 .step h3 { display: none; }
+.frame.m .s2 .foot { padding: 12px 16px 28px; }
+.frame.m .s2 .foot p { display: none; }
+.frame.m .s2 .foot .go { flex: 1; }
+.frame.d .s2 .foot .go { display: none; }
+.frame.m .s2 .gwrap { padding: 18px 16px; }
+.frame.m .s2 .ghead { flex-direction: column; align-items: start; gap: 12px; }
+.frame.m .s2 .ghead h1 { font-size: 26px; }
+.frame.m .s2 .cap { width: 100%; }
+.frame.m .s2 .grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+.frame.m .s2 .thumb { height: 96px; }
+.frame.m .s2 .count, .frame.m .s2 .acts .act-del { display: none; }
+.frame.m .s2 .card:nth-child(n+6) { display: none; }
+.frame.m .s2 .split { grid-template-columns: 1fr; grid-template-rows: 250px 1fr; }
+.frame.m .s2 .hero p { left: 18px; bottom: 16px; font-size: 20px; }
+.frame.m .s2 .formcol { align-items: start; padding: 24px 20px; }
+.frame.m .s2 .formbox { width: 100%; }
+.frame.m .s2 .formbox h1 { font-size: 26px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="bar">
+    <div><h1>Maqueta 2 / 5 · Configurador con panel lateral</h1><p>Como un configurador de coches: el 3D a la izquierda y un panel por pasos a la derecha (vehículo, acabado y colores). En móvil, el panel es una hoja inferior.</p></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Pantalla">
+        <button type="button" data-screen="main" aria-pressed="true">Principal</button>
+        <button type="button" data-screen="garage" aria-pressed="false">Garaje</button>
+        <button type="button" data-screen="login" aria-pressed="false">Login</button>
+      </div>
+      <div class="seg" role="group" aria-label="Dispositivo">
+        <button type="button" data-device="d" aria-pressed="true">Escritorio</button>
+        <button type="button" data-device="m" aria-pressed="false">Móvil</button>
+      </div>
+    </div>
+  </div>
+  <div class="viewport" id="vp">
+    <div class="frame d" data-k="d-main"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a class="on">Configurar</a><a>Garaje</a></nav><button type="button" class="acct">Entrar</button></header>
+  <div class="body">
+    <section class="stage">
+      <img src="img/coche-low-poly.png" alt="Coche con acabado Low-poly">
+      <div class="lbl"><small>Vehículo</small><strong>Coche · Low-poly</strong></div>
+      <div class="ctrl"><button type="button" class="go">Transformar</button><button type="button" class="ghost" aria-pressed="false">Sonido: no</button></div>
+      <div class="rot">Arrastra para girar 360°</div>
+    </section>
+    <aside class="panel">
+      <div class="tabsm" role="tablist"><button type="button">Vehículo</button><button type="button" class="on">Acabado</button><button type="button">Colores</button></div>
+      <div class="steps">
+        <div class="step"><h3><em>1</em>Vehículo<small>Coche</small></h3><div class="veh" role="radiogroup" aria-label="Vehículo"><button type="button" class="veh-b on" role="radio" aria-checked="true"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M4 17h40v-4l-6-2-6-6H16l-6 6-6 2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="13" cy="18" r="3.5" fill="currentColor"/><circle cx="35" cy="18" r="3.5" fill="currentColor"/></svg><span>Coche</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="10" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="38" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 16l8-9h9l5 4h6l-6 5M18 7l6 9h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Moto</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 17V5h26v12zM29 9h9l6 5v3H29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="11" cy="18" r="3.2" fill="currentColor"/><circle cx="21" cy="18" r="3.2" fill="currentColor"/><circle cx="37" cy="18" r="3.2" fill="currentColor"/></svg><span>Camión</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 12l10-2 6-7h4l-3 7 12-1 6-5h4l-3 8 3 8h-4l-6-5-12-1 3 7h-4l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Caza</span></button></div></div>
+        <div class="step s-acab"><h3><em>2</em>Acabado<small>Low-poly</small></h3><div class="acab" role="radiogroup" aria-label="Acabado"><button type="button" class="acab-b on" role="radio" aria-checked="true" style="--a:#e4573d;--b:#ffd166"><i></i><span>Low-poly</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#0f3fbf;--b:#c9cfd8"><i></i><span>Metálico</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ffd23f;--b:#ff3b5c"><i></i><span>Cómic</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#19f0ff;--b:#ff3df2"><i></i><span>Neón</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff4757;--b:#2f6fed"><i></i><span>Juguete</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#c8781e;--b:#3b3e42"><i></i><span>Industrial</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff5a1a;--b:#2a1d18"><i></i><span>Infernal</span></button></div></div>
+        <div class="step"><h3><em>3</em>Colores<small>4 zonas</small></h3><div class="zonas"><button type="button" class="zona"><i style="--c:#E4573D"></i><span>Carrocería</span><code>#E4573D</code></button><button type="button" class="zona"><i style="--c:#33414F"></i><span>Detalles</span><code>#33414F</code></button><button type="button" class="zona"><i style="--c:#FFD166"></i><span>Acento</span><code>#FFD166</code></button><button type="button" class="zona"><i style="--c:#7AF0FF"></i><span>Luces</span><code>#7AF0FF</code></button></div><div class="pals"><button type="button" class="pal" title="Atardecer" aria-label="Paleta Atardecer" style="--c1:#e4573d;--c2:#33414f;--c3:#ffd166;--c4:#7af0ff"><i></i></button><button type="button" class="pal" title="Medianoche" aria-label="Paleta Medianoche" style="--c1:#1b2a4a;--c2:#0d1222;--c3:#9fb4ff;--c4:#ffffff"><i></i></button><button type="button" class="pal" title="Bosque" aria-label="Paleta Bosque" style="--c1:#2f6b3f;--c2:#1d2a22;--c3:#d9b36a;--c4:#c6ff7a"><i></i></button><button type="button" class="pal" title="Polar" aria-label="Paleta Polar" style="--c1:#eef3f7;--c2:#7d8a96;--c3:#2b6cff;--c4:#7ad7ff"><i></i></button><button type="button" class="pal" title="Lava" aria-label="Paleta Lava" style="--c1:#2a1d18;--c2:#141012;--c3:#ff6a1a;--c4:#ff3a0a"><i></i></button><button type="button" class="pal" title="Pista" aria-label="Paleta Pista" style="--c1:#ffd23f;--c2:#14121f;--c3:#ff3b5c;--c4:#ffffff"><i></i></button><button type="button" class="pal" title="Arena" aria-label="Paleta Arena" style="--c1:#d8b98a;--c2:#6b5a44;--c3:#2f2a24;--c4:#ffe6a0"><i></i></button><button type="button" class="pal" title="Ciber" aria-label="Paleta Ciber" style="--c1:#0b0e16;--c2:#3b4cff;--c3:#ff3df2;--c4:#19f0ff"><i></i></button></div></div>
+      </div>
+      <div class="foot"><p><b>Coche · Low-poly</b>Guarda la combinación para cargarla después.</p><button type="button" class="go">Transformar</button><button type="button" class="primary">Guardar</button></div>
+    </aside>
+  </div>
+</div></div></div>
+    <div class="frame d" data-k="d-garage"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a>Configurar</a><a class="on">Garaje</a></nav><button type="button" class="acct">Salir</button></header>
+  <div class="gwrap">
+    <div class="ghead"><div><h1>Mi garaje</h1><p>Tus combinaciones guardadas, listas para cargar.</p></div><div class="cap">6 de 20 huecos<span></span></div></div>
+    <div class="grid"><article class="card"><div class="thumb"><img src="img/coche-infernal.png" alt="Brasa: coche con acabado Infernal"></div><div class="meta"><h3>Brasa</h3><p class="sub">Coche · Infernal</p><div class="dots"><i style="--c:#2a1d18"></i><i style="--c:#141012"></i><i style="--c:#ff6a1a"></i><i style="--c:#ff3a0a"></i></div><p class="count">Transformado 31 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Brasa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-neon.png" alt="Cometa: coche con acabado Neón"></div><div class="meta"><h3>Cometa</h3><p class="sub">Coche · Neón</p><div class="dots"><i style="--c:#0b0e16"></i><i style="--c:#3b4cff"></i><i style="--c:#ff3df2"></i><i style="--c:#19f0ff"></i></div><p class="count">Transformado 12 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Cometa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-juguete.png" alt="Tornillo: coche con acabado Juguete"></div><div class="meta"><h3>Tornillo</h3><p class="sub">Coche · Juguete</p><div class="dots"><i style="--c:#ff4757"></i><i style="--c:#2f6fed"></i><i style="--c:#ffc312"></i><i style="--c:#2ee6a6"></i></div><p class="count">Transformado 8 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Tornillo">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-industrial.png" alt="Grúa 7: coche con acabado Industrial"></div><div class="meta"><h3>Grúa 7</h3><p class="sub">Coche · Industrial</p><div class="dots"><i style="--c:#c8781e"></i><i style="--c:#3b3e42"></i><i style="--c:#d9d4c7"></i><i style="--c:#ff5a1f"></i></div><p class="count">Transformado 5 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Grúa 7">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-comic.png" alt="Viñeta: coche con acabado Cómic"></div><div class="meta"><h3>Viñeta</h3><p class="sub">Coche · Cómic</p><div class="dots"><i style="--c:#ffd23f"></i><i style="--c:#3a3f73"></i><i style="--c:#ff3b5c"></i><i style="--c:#41e2ff"></i></div><p class="count">Transformado 19 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Viñeta">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-metalico.png" alt="Azul noche: coche con acabado Metálico"></div><div class="meta"><h3>Azul noche</h3><p class="sub">Coche · Metálico</p><div class="dots"><i style="--c:#0f3fbf"></i><i style="--c:#2a2e35"></i><i style="--c:#c9cfd8"></i><i style="--c:#56c8ff"></i></div><p class="count">Transformado 3 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Azul noche">Borrar</button></div></article><article class="card empty"><div class="thumb"></div><div class="meta"><h3>Hueco libre</h3><p class="sub">Guarda tu próximo vehículo</p></div></article></div>
+  </div>
+</div></div></div>
+    <div class="frame d" data-k="d-login"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a>Configurar</a><a>Garaje</a></nav><button type="button" class="acct">Entrar</button></header>
+  <div class="split">
+    <div class="hero"><img src="img/robot-low-poly.png" alt="Robot con acabado Low-poly"><p>Guarda tus vehículos y recupéralos en cualquier dispositivo.</p></div>
+    <div class="formcol"><div class="formbox"><h1>Entrar</h1><p>Accede a tu garaje.</p><form class="login-form" onsubmit="return false"><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" class="on">Entrar</button><button type="button" role="tab" aria-selected="false">Crear cuenta</button></div><label class="fld"><span>Correo electrónico</span><input type="email" value="piloto@ejemplo.com" autocomplete="email"></label><label class="fld"><span>Contraseña</span><input type="password" value="contrasena" autocomplete="current-password"></label><button type="submit" class="btn-primary">Entrar</button><p class="note">Sin cuenta puedes jugar con todo. La cuenta solo hace falta para guardar en el garaje (hasta 20 vehículos).</p></form></div></div>
+  </div>
+</div></div></div>
+    <div class="frame m" data-k="m-main"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a class="on">Configurar</a><a>Garaje</a></nav><button type="button" class="acct">Entrar</button></header>
+  <div class="body">
+    <section class="stage">
+      <img src="img/coche-low-poly.png" alt="Coche con acabado Low-poly">
+      <div class="lbl"><small>Vehículo</small><strong>Coche · Low-poly</strong></div>
+      <div class="ctrl"><button type="button" class="go">Transformar</button><button type="button" class="ghost" aria-pressed="false">Sonido: no</button></div>
+      <div class="rot">Arrastra para girar 360°</div>
+    </section>
+    <aside class="panel">
+      <div class="tabsm" role="tablist"><button type="button">Vehículo</button><button type="button" class="on">Acabado</button><button type="button">Colores</button></div>
+      <div class="steps">
+        <div class="step"><h3><em>1</em>Vehículo<small>Coche</small></h3><div class="veh" role="radiogroup" aria-label="Vehículo"><button type="button" class="veh-b on" role="radio" aria-checked="true"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M4 17h40v-4l-6-2-6-6H16l-6 6-6 2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="13" cy="18" r="3.5" fill="currentColor"/><circle cx="35" cy="18" r="3.5" fill="currentColor"/></svg><span>Coche</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="10" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="38" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 16l8-9h9l5 4h6l-6 5M18 7l6 9h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Moto</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 17V5h26v12zM29 9h9l6 5v3H29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="11" cy="18" r="3.2" fill="currentColor"/><circle cx="21" cy="18" r="3.2" fill="currentColor"/><circle cx="37" cy="18" r="3.2" fill="currentColor"/></svg><span>Camión</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 12l10-2 6-7h4l-3 7 12-1 6-5h4l-3 8 3 8h-4l-6-5-12-1 3 7h-4l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Caza</span></button></div></div>
+        <div class="step s-acab"><h3><em>2</em>Acabado<small>Low-poly</small></h3><div class="acab" role="radiogroup" aria-label="Acabado"><button type="button" class="acab-b on" role="radio" aria-checked="true" style="--a:#e4573d;--b:#ffd166"><i></i><span>Low-poly</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#0f3fbf;--b:#c9cfd8"><i></i><span>Metálico</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ffd23f;--b:#ff3b5c"><i></i><span>Cómic</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#19f0ff;--b:#ff3df2"><i></i><span>Neón</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff4757;--b:#2f6fed"><i></i><span>Juguete</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#c8781e;--b:#3b3e42"><i></i><span>Industrial</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff5a1a;--b:#2a1d18"><i></i><span>Infernal</span></button></div></div>
+        <div class="step"><h3><em>3</em>Colores<small>4 zonas</small></h3><div class="zonas"><button type="button" class="zona"><i style="--c:#E4573D"></i><span>Carrocería</span><code>#E4573D</code></button><button type="button" class="zona"><i style="--c:#33414F"></i><span>Detalles</span><code>#33414F</code></button><button type="button" class="zona"><i style="--c:#FFD166"></i><span>Acento</span><code>#FFD166</code></button><button type="button" class="zona"><i style="--c:#7AF0FF"></i><span>Luces</span><code>#7AF0FF</code></button></div><div class="pals"><button type="button" class="pal" title="Atardecer" aria-label="Paleta Atardecer" style="--c1:#e4573d;--c2:#33414f;--c3:#ffd166;--c4:#7af0ff"><i></i></button><button type="button" class="pal" title="Medianoche" aria-label="Paleta Medianoche" style="--c1:#1b2a4a;--c2:#0d1222;--c3:#9fb4ff;--c4:#ffffff"><i></i></button><button type="button" class="pal" title="Bosque" aria-label="Paleta Bosque" style="--c1:#2f6b3f;--c2:#1d2a22;--c3:#d9b36a;--c4:#c6ff7a"><i></i></button><button type="button" class="pal" title="Polar" aria-label="Paleta Polar" style="--c1:#eef3f7;--c2:#7d8a96;--c3:#2b6cff;--c4:#7ad7ff"><i></i></button><button type="button" class="pal" title="Lava" aria-label="Paleta Lava" style="--c1:#2a1d18;--c2:#141012;--c3:#ff6a1a;--c4:#ff3a0a"><i></i></button><button type="button" class="pal" title="Pista" aria-label="Paleta Pista" style="--c1:#ffd23f;--c2:#14121f;--c3:#ff3b5c;--c4:#ffffff"><i></i></button><button type="button" class="pal" title="Arena" aria-label="Paleta Arena" style="--c1:#d8b98a;--c2:#6b5a44;--c3:#2f2a24;--c4:#ffe6a0"><i></i></button><button type="button" class="pal" title="Ciber" aria-label="Paleta Ciber" style="--c1:#0b0e16;--c2:#3b4cff;--c3:#ff3df2;--c4:#19f0ff"><i></i></button></div></div>
+      </div>
+      <div class="foot"><p><b>Coche · Low-poly</b>Guarda la combinación para cargarla después.</p><button type="button" class="go">Transformar</button><button type="button" class="primary">Guardar</button></div>
+    </aside>
+  </div>
+</div></div></div>
+    <div class="frame m" data-k="m-garage"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a>Configurar</a><a class="on">Garaje</a></nav><button type="button" class="acct">Salir</button></header>
+  <div class="gwrap">
+    <div class="ghead"><div><h1>Mi garaje</h1><p>Tus combinaciones guardadas, listas para cargar.</p></div><div class="cap">6 de 20 huecos<span></span></div></div>
+    <div class="grid"><article class="card"><div class="thumb"><img src="img/coche-infernal.png" alt="Brasa: coche con acabado Infernal"></div><div class="meta"><h3>Brasa</h3><p class="sub">Coche · Infernal</p><div class="dots"><i style="--c:#2a1d18"></i><i style="--c:#141012"></i><i style="--c:#ff6a1a"></i><i style="--c:#ff3a0a"></i></div><p class="count">Transformado 31 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Brasa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-neon.png" alt="Cometa: coche con acabado Neón"></div><div class="meta"><h3>Cometa</h3><p class="sub">Coche · Neón</p><div class="dots"><i style="--c:#0b0e16"></i><i style="--c:#3b4cff"></i><i style="--c:#ff3df2"></i><i style="--c:#19f0ff"></i></div><p class="count">Transformado 12 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Cometa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-juguete.png" alt="Tornillo: coche con acabado Juguete"></div><div class="meta"><h3>Tornillo</h3><p class="sub">Coche · Juguete</p><div class="dots"><i style="--c:#ff4757"></i><i style="--c:#2f6fed"></i><i style="--c:#ffc312"></i><i style="--c:#2ee6a6"></i></div><p class="count">Transformado 8 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Tornillo">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-industrial.png" alt="Grúa 7: coche con acabado Industrial"></div><div class="meta"><h3>Grúa 7</h3><p class="sub">Coche · Industrial</p><div class="dots"><i style="--c:#c8781e"></i><i style="--c:#3b3e42"></i><i style="--c:#d9d4c7"></i><i style="--c:#ff5a1f"></i></div><p class="count">Transformado 5 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Grúa 7">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-comic.png" alt="Viñeta: coche con acabado Cómic"></div><div class="meta"><h3>Viñeta</h3><p class="sub">Coche · Cómic</p><div class="dots"><i style="--c:#ffd23f"></i><i style="--c:#3a3f73"></i><i style="--c:#ff3b5c"></i><i style="--c:#41e2ff"></i></div><p class="count">Transformado 19 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Viñeta">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-metalico.png" alt="Azul noche: coche con acabado Metálico"></div><div class="meta"><h3>Azul noche</h3><p class="sub">Coche · Metálico</p><div class="dots"><i style="--c:#0f3fbf"></i><i style="--c:#2a2e35"></i><i style="--c:#c9cfd8"></i><i style="--c:#56c8ff"></i></div><p class="count">Transformado 3 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Azul noche">Borrar</button></div></article><article class="card empty"><div class="thumb"></div><div class="meta"><h3>Hueco libre</h3><p class="sub">Guarda tu próximo vehículo</p></div></article></div>
+  </div>
+</div></div></div>
+    <div class="frame m" data-k="m-login"><div class="screen"><div class="s2">
+  <header class="hdr"><div class="logo"><span></span>MechaShift</div><nav class="nav"><a>Configurar</a><a>Garaje</a></nav><button type="button" class="acct">Entrar</button></header>
+  <div class="split">
+    <div class="hero"><img src="img/robot-low-poly.png" alt="Robot con acabado Low-poly"><p>Guarda tus vehículos y recupéralos en cualquier dispositivo.</p></div>
+    <div class="formcol"><div class="formbox"><h1>Entrar</h1><p>Accede a tu garaje.</p><form class="login-form" onsubmit="return false"><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" class="on">Entrar</button><button type="button" role="tab" aria-selected="false">Crear cuenta</button></div><label class="fld"><span>Correo electrónico</span><input type="email" value="piloto@ejemplo.com" autocomplete="email"></label><label class="fld"><span>Contraseña</span><input type="password" value="contrasena" autocomplete="current-password"></label><button type="submit" class="btn-primary">Entrar</button><p class="note">Sin cuenta puedes jugar con todo. La cuenta solo hace falta para guardar en el garaje (hasta 20 vehículos).</p></form></div></div>
+  </div>
+</div></div></div>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const state = { screen: q.get('s') || 'main', device: q.get('d') || 'd' };
+  const vp = document.getElementById('vp');
+  function fit() {
+    const f = vp.querySelector('.frame.show'); if (!f) return;
+    const pad = 24, w = f.offsetWidth, h = f.offsetHeight;
+    const s = Math.min(1, (vp.clientWidth - pad * 2) / w, (vp.clientHeight - pad * 2) / h);
+    f.style.transform = `scale(${s}) translate(-50%, -50%)`;
+  }
+  function show() {
+    document.querySelectorAll('[data-screen]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.screen === state.screen)));
+    document.querySelectorAll('[data-device]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.device === state.device)));
+    document.querySelectorAll('.frame').forEach((f) => f.classList.toggle('show', f.dataset.k === `${state.device}-${state.screen}`));
+    fit();
+  }
+  document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => { state.screen = b.dataset.screen; show(); }));
+  document.querySelectorAll('[data-device]').forEach((b) => b.addEventListener('click', () => { state.device = b.dataset.device; show(); }));
+  new ResizeObserver(fit).observe(vp);
+  show();
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MechaShift · Maqueta 5: Híbrido: estudio con toques de juego</title>
+<meta name="description" content="Maqueta 5 de 5 de la web de MechaShift: Híbrido: estudio con toques de juego. Pantalla principal, garaje e inicio de sesión, en escritorio y en móvil.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  /* Tablero de presentación de la maqueta (no forma parte del diseño) */
+  .board { font-family: 'Inter', system-ui, sans-serif; color: #e9e9ee; }
+  .board * { box-sizing: border-box; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 12px; background: #15161b; border: 1px solid #2a2c35; }
+  .bar h1 { font-size: 15px; font-weight: 700; margin: 0; }
+  .bar p { margin: 2px 0 0; font-size: 12px; color: #9a9caa; }
+  .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 9px; background: #0d0e12; border: 1px solid #2a2c35; }
+  .seg button { font: 600 12px 'Inter', system-ui, sans-serif; color: #b9bbc8; background: none; border: 0; padding: 7px 11px; border-radius: 7px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #e9e9ee; color: #111; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .viewport { position: relative; height: 540px; margin-top: 10px; border-radius: 12px; background: repeating-linear-gradient(45deg, #121318 0 12px, #15161c 12px 24px); border: 1px solid #2a2c35; overflow: hidden; }
+  .frame { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; overflow: hidden; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.55); display: none; }
+  .frame.show { display: block; }
+  .frame.d { width: 1280px; height: 800px; }
+  .frame.m { width: 390px; height: 844px; border-radius: 36px; outline: 10px solid #050507; }
+  .frame > .screen { width: 100%; height: 100%; }
+  .screen img { display: block; }
+.s5 { --acc: #ff4757; --fg: #f3f5f8; --mut: rgba(243,245,248,.66); --line: rgba(255,255,255,.16); position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d0f14; color: var(--fg); font-family: 'Space Grotesk', system-ui, sans-serif; }
+.s5.inf { --acc: #ff6a1a; }
+.s5 button { font: inherit; color: inherit; cursor: pointer; }
+.s5 .bg { position: absolute; inset: 0; overflow: hidden; }
+.s5 .bg img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.04); }
+.s5 .bg.dim img { filter: blur(8px) brightness(.4); transform: scale(1.1); }
+.s5 .glass { background: rgba(14,16,22,.55); border: 1px solid var(--line); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.s5 .k { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 5px; border: 1px solid rgba(255,255,255,.3); font: 700 10px 'JetBrains Mono', monospace; color: var(--mut); }
+.s5 .top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; padding: 22px 28px; }
+.s5 .logo { font-weight: 700; font-size: 19px; padding: 7px 14px; border-radius: 14px; background: rgba(14,16,22,.55); border: 1px solid var(--line); backdrop-filter: blur(16px); }
+.s5 .logo b { color: var(--acc); }
+.s5 .nav { display: flex; gap: 4px; padding: 4px; border-radius: 999px; }
+.s5 .nav a { display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 14px; color: var(--mut); }
+.s5 .nav a.on { background: rgba(255,255,255,.14); color: #fff; }
+.s5 .menu { display: none; }
+/* Telemetría */
+.s5 .tele { position: absolute; left: 28px; top: 84px; width: 230px; padding: 12px 14px; border-radius: 16px; font: 500 12px 'JetBrains Mono', monospace; }
+.s5 .tele div { display: flex; justify-content: space-between; padding: 3px 0; color: var(--mut); }
+.s5 .tele b { color: #fff; font-weight: 700; }
+.s5 .tele .st b { color: var(--acc); }
+.s5 .tele .bar { display: block; height: 4px; margin-top: 8px; border-radius: 4px; background: rgba(255,255,255,.12); overflow: hidden; }
+.s5 .tele .bar::after { content: ''; display: block; width: 100%; height: 100%; background: var(--acc); }
+.s5 .tools { position: absolute; right: 28px; top: 84px; display: flex; gap: 8px; }
+.s5 .chip { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 999px; font-size: 13px; }
+/* Vehículo con atajos 1-4 */
+.s5 .side { position: absolute; left: 28px; top: 50%; transform: translateY(-38%); padding: 8px; border-radius: 22px; }
+.s5 .veh { display: flex; flex-direction: column; gap: 6px; counter-reset: vk; }
+.s5 .veh-b { position: relative; display: grid; justify-items: center; gap: 4px; width: 78px; padding: 12px 0 8px; border: 0; border-radius: 16px; background: none; color: var(--mut); font-size: 11px; counter-increment: vk; }
+.s5 .veh-b::before { content: counter(vk); position: absolute; right: 7px; top: 6px; min-width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(255,255,255,.28); font: 700 9px/13px 'JetBrains Mono', monospace; text-align: center; }
+.s5 .veh-b svg { width: 40px; height: 20px; }
+.s5 .veh-b.on { background: rgba(255,255,255,.12); color: #fff; box-shadow: inset 0 0 0 1px var(--acc); }
+/* Dock */
+.s5 .dock { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; padding: 12px 12px 12px 22px; border-radius: 28px; }
+.s5 .dock h4 { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; font-size: 10px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); }
+.s5 .acab { display: flex; gap: 6px; }
+.s5 .acab-b { position: relative; width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 0; background: none; }
+.s5 .acab-b i { position: absolute; inset: 3px; border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); }
+.s5 .acab-b span { display: none; }
+.s5 .acab-b.on { box-shadow: 0 0 0 2px #fff; }
+.s5 .acab-b.on span { display: block; position: absolute; left: 50%; bottom: calc(100% + 30px); transform: translateX(-50%); white-space: nowrap; font-size: 12px; padding: 4px 10px; border-radius: 8px; background: #fff; color: #111; }
+.s5 .sep { width: 1px; align-self: stretch; background: var(--line); }
+.s5 .zonas { display: flex; gap: 8px; }
+.s5 .zona { display: grid; justify-items: center; gap: 4px; padding: 0; border: 0; background: none; font-size: 10px; color: var(--mut); }
+.s5 .zona i { width: 30px; height: 30px; border-radius: 10px; background: var(--c); box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); }
+.s5 .zona code, .s5 .pals { display: none; }
+.s5 .go { display: grid; justify-items: center; gap: 2px; height: 60px; padding: 8px 30px; border: 0; border-radius: 20px; font-weight: 700; font-size: 16px; letter-spacing: .06em; text-transform: uppercase; color: #fff; background: var(--acc); box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.s5 .go small { font: 500 10px 'JetBrains Mono', monospace; letter-spacing: .08em; opacity: .8; text-transform: none; }
+.s5 .save { display: grid; justify-items: center; align-content: center; gap: 2px; height: 60px; width: 64px; border-radius: 20px; border: 1px solid var(--line); background: rgba(255,255,255,.06); font-size: 20px; }
+.s5 .save small { font: 500 9px 'JetBrains Mono', monospace; color: var(--mut); }
+.s5 .hint { position: absolute; right: 28px; bottom: 40px; padding: 6px 10px; border-radius: 10px; background: rgba(14,16,22,.55); font-size: 12px; color: var(--mut); }
+/* Hangar */
+.s5 .panel { position: absolute; inset: 90px 28px 28px; border-radius: 28px; padding: 24px 26px; overflow: hidden; }
+.s5 .ph { display: flex; align-items: end; justify-content: space-between; margin-bottom: 18px; }
+.s5 .ph h2 { margin: 0; font-size: 32px; font-weight: 700; }
+.s5 .ph p { margin: 4px 0 0; font-size: 14px; color: var(--mut); }
+.s5 .ph .cnt { font: 700 30px 'JetBrains Mono', monospace; color: var(--acc); }
+.s5 .ph .cnt small { font-size: 16px; color: var(--mut); }
+.s5 .slots { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; counter-reset: slot; }
+.s5 .card, .s5 .lock { position: relative; border-radius: 18px; overflow: hidden; counter-increment: slot; }
+.s5 .card { background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.s5 .card::before, .s5 .lock::before { content: counter(slot, decimal-leading-zero); position: absolute; left: 10px; top: 8px; z-index: 1; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.55); font: 700 11px 'JetBrains Mono', monospace; color: #fff; }
+.s5 .thumb { height: 104px; overflow: hidden; }
+.s5 .thumb img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.1); }
+.s5 .meta { padding: 10px 12px 2px; }
+.s5 .meta h3 { margin: 0; font-size: 16px; }
+.s5 .sub { margin: 2px 0 6px; font-size: 12px; color: var(--mut); }
+.s5 .dots { display: flex; gap: 4px; }
+.s5 .dots i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.s5 .count { margin: 6px 0 0; font: 500 11px 'JetBrains Mono', monospace; color: var(--mut); }
+.s5 .acts { display: flex; gap: 6px; padding: 8px 12px 12px; }
+.s5 .acts button { flex: 1; padding: 7px; border-radius: 10px; border: 1px solid var(--line); background: none; font-size: 12px; }
+.s5 .acts .act-load { background: #fff; color: #111; border: 0; }
+.s5 .card.empty { display: grid; place-items: center; min-height: 196px; border-style: dashed; background: none; }
+.s5 .card.empty .thumb { display: none; }
+.s5 .card.empty .meta { text-align: center; color: var(--mut); }
+.s5 .lock { display: grid; place-items: center; min-height: 196px; border: 1px dashed rgba(255,255,255,.1); font: 500 11px 'JetBrains Mono', monospace; color: rgba(255,255,255,.28); }
+/* Login */
+.s5 .modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 400px; padding: 30px; border-radius: 28px; }
+.s5 .modal h2 { margin: 0 0 4px; font-size: 28px; }
+.s5 .modal > p { margin: 0 0 18px; color: var(--mut); font-size: 14px; }
+.s5 .tabs { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,.3); margin-bottom: 16px; }
+.s5 .tabs button { flex: 1; padding: 9px; border-radius: 10px; border: 0; background: none; font-size: 14px; color: var(--mut); }
+.s5 .tabs .on { background: rgba(255,255,255,.14); color: #fff; }
+.s5 .fld { display: block; margin-bottom: 14px; }
+.s5 .fld span { display: block; font-size: 12px; margin-bottom: 6px; color: var(--mut); }
+.s5 .fld input { width: 100%; padding: 13px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.35); color: #fff; font: inherit; }
+.s5 .btn-primary { width: 100%; margin-top: 6px; padding: 15px; border: 0; border-radius: 16px; font-weight: 700; font-size: 16px; color: #fff; background: var(--acc); }
+.s5 .note { margin: 14px 0 0; font-size: 12px; line-height: 1.5; color: var(--mut); }
+.s5 .close { position: absolute; right: 18px; top: 16px; border: 0; background: none; font-size: 22px; color: var(--mut); }
+/* Móvil */
+.frame.m .s5 .top { padding: 54px 18px 12px; }
+.frame.m .s5 .nav, .frame.m .s5 .tools, .frame.m .s5 .hint, .frame.m .s5 .k, .frame.m .s5 .go small, .frame.m .s5 .save small, .frame.m .s5 .veh-b::before { display: none; }
+.frame.m .s5 .menu { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; }
+.frame.m .s5 .bg img { object-position: 50% 30%; transform: scale(1.02); }
+.frame.m .s5 .tele { left: 18px; right: 18px; top: 104px; width: auto; display: flex; gap: 14px; padding: 8px 12px; border-radius: 12px; }
+.frame.m .s5 .tele div { padding: 0; gap: 6px; }
+.frame.m .s5 .tele .bar, .frame.m .s5 .tele .sy { display: none; }
+.frame.m .s5 .side { left: 12px; right: 12px; top: auto; bottom: 236px; transform: none; padding: 6px; border-radius: 18px; }
+.frame.m .s5 .veh { flex-direction: row; }
+.frame.m .s5 .veh-b { flex: 1; width: auto; }
+.frame.m .s5 .dock { left: 12px; right: 12px; bottom: 24px; transform: none; flex-wrap: wrap; gap: 12px; padding: 16px; border-radius: 24px; }
+.frame.m .s5 .dock .sep { display: none; }
+.frame.m .s5 .dock > div { width: 100%; }
+.frame.m .s5 .acab { justify-content: space-between; }
+.frame.m .s5 .acab-b.on span { bottom: auto; top: -28px; }
+.frame.m .s5 .zonas { justify-content: space-between; }
+.frame.m .s5 .go { flex: 1; align-content: center; }
+.frame.m .s5 .panel { inset: 100px 12px 12px; padding: 16px; border-radius: 24px; }
+.frame.m .s5 .ph h2 { font-size: 24px; }
+.frame.m .s5 .ph .cnt { font-size: 22px; }
+.frame.m .s5 .slots { grid-template-columns: 1fr 1fr; gap: 8px; }
+.frame.m .s5 .card .count, .frame.m .s5 .card .acts, .frame.m .s5 .card .dots { display: none; }
+.frame.m .s5 .thumb { height: 84px; }
+.frame.m .s5 .card.empty, .frame.m .s5 .lock { min-height: 130px; }
+.frame.m .s5 .lock:nth-of-type(n+2) { display: none; }
+.frame.m .s5 .modal { width: auto; left: 12px; right: 12px; top: auto; bottom: 24px; transform: none; padding: 24px 20px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="bar">
+    <div><h1>Maqueta 5 / 5 · Híbrido: estudio con toques de juego</h1><p>Base del estudio a pantalla completa (cristal neutro que respeta cualquier acabado) con lo mejor del HUD: atajos de teclado, telemetría y hangar de 20 huecos numerados. El color de acento sigue al acabado elegido.</p></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Pantalla">
+        <button type="button" data-screen="main" aria-pressed="true">Principal</button>
+        <button type="button" data-screen="garage" aria-pressed="false">Garaje</button>
+        <button type="button" data-screen="login" aria-pressed="false">Login</button>
+      </div>
+      <div class="seg" role="group" aria-label="Dispositivo">
+        <button type="button" data-device="d" aria-pressed="true">Escritorio</button>
+        <button type="button" data-device="m" aria-pressed="false">Móvil</button>
+      </div>
+    </div>
+  </div>
+  <div class="viewport" id="vp">
+    <div class="frame d" data-k="d-main"><div class="screen"><div class="s5">
+  <div class="bg"><img src="img/robot-juguete.png" alt="Robot con acabado Juguete en el estudio"></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a class="on">Taller</a><a>Hangar <span class="k">G</span></a><a>Entrar</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <div class="tele glass" aria-label="Telemetría"><div class="st">Estado <b>ROBOT</b></div><div>Transformaciones <b>12</b></div><div class="sy">Acabado <b>Juguete</b></div><span class="bar"></span></div>
+  <div class="tools"><button type="button" class="chip glass" aria-pressed="false">🔇 Sonido <span class="k">M</span></button></div>
+  <aside class="side glass"><div class="veh" role="radiogroup" aria-label="Vehículo"><button type="button" class="veh-b on" role="radio" aria-checked="true"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M4 17h40v-4l-6-2-6-6H16l-6 6-6 2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="13" cy="18" r="3.5" fill="currentColor"/><circle cx="35" cy="18" r="3.5" fill="currentColor"/></svg><span>Coche</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="10" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="38" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 16l8-9h9l5 4h6l-6 5M18 7l6 9h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Moto</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 17V5h26v12zM29 9h9l6 5v3H29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="11" cy="18" r="3.2" fill="currentColor"/><circle cx="21" cy="18" r="3.2" fill="currentColor"/><circle cx="37" cy="18" r="3.2" fill="currentColor"/></svg><span>Camión</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 12l10-2 6-7h4l-3 7 12-1 6-5h4l-3 8 3 8h-4l-6-5-12-1 3 7h-4l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Caza</span></button></div></aside>
+  <div class="dock glass">
+    <div><h4>Acabado <span class="k">A</span></h4><div class="acab" role="radiogroup" aria-label="Acabado"><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#e4573d;--b:#ffd166"><i></i><span>Low-poly</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#0f3fbf;--b:#c9cfd8"><i></i><span>Metálico</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ffd23f;--b:#ff3b5c"><i></i><span>Cómic</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#19f0ff;--b:#ff3df2"><i></i><span>Neón</span></button><button type="button" class="acab-b on" role="radio" aria-checked="true" style="--a:#ff4757;--b:#2f6fed"><i></i><span>Juguete</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#c8781e;--b:#3b3e42"><i></i><span>Industrial</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff5a1a;--b:#2a1d18"><i></i><span>Infernal</span></button></div></div>
+    <span class="sep"></span>
+    <div><h4>Colores</h4><div class="zonas"><button type="button" class="zona"><i style="--c:#E4573D"></i><span>Carrocería</span><code>#E4573D</code></button><button type="button" class="zona"><i style="--c:#33414F"></i><span>Detalles</span><code>#33414F</code></button><button type="button" class="zona"><i style="--c:#FFD166"></i><span>Acento</span><code>#FFD166</code></button><button type="button" class="zona"><i style="--c:#7AF0FF"></i><span>Luces</span><code>#7AF0FF</code></button></div></div>
+    <button type="button" class="go">Volver</button>
+    <button type="button" class="save" aria-label="Guardar en el hangar">＋<small>Guardar</small></button>
+  </div>
+  <div class="hint">Arrastra para girar · rueda para acercar</div>
+</div></div></div>
+    <div class="frame d" data-k="d-garage"><div class="screen"><div class="s5 inf">
+  <div class="bg dim"><img src="img/robot-infernal.png" alt=""></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a>Taller</a><a class="on">Hangar <span class="k">G</span></a><a>Salir</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <section class="panel glass">
+    <div class="ph"><div><h2>Hangar</h2><p>Carga un vehículo para seguir transformándolo.</p></div><div class="cnt">06<small> / 20</small></div></div>
+    <div class="slots"><article class="card"><div class="thumb"><img src="img/coche-infernal.png" alt="Brasa: coche con acabado Infernal"></div><div class="meta"><h3>Brasa</h3><p class="sub">Coche · Infernal</p><div class="dots"><i style="--c:#2a1d18"></i><i style="--c:#141012"></i><i style="--c:#ff6a1a"></i><i style="--c:#ff3a0a"></i></div><p class="count">Transformado 31 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Brasa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-neon.png" alt="Cometa: coche con acabado Neón"></div><div class="meta"><h3>Cometa</h3><p class="sub">Coche · Neón</p><div class="dots"><i style="--c:#0b0e16"></i><i style="--c:#3b4cff"></i><i style="--c:#ff3df2"></i><i style="--c:#19f0ff"></i></div><p class="count">Transformado 12 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Cometa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-juguete.png" alt="Tornillo: coche con acabado Juguete"></div><div class="meta"><h3>Tornillo</h3><p class="sub">Coche · Juguete</p><div class="dots"><i style="--c:#ff4757"></i><i style="--c:#2f6fed"></i><i style="--c:#ffc312"></i><i style="--c:#2ee6a6"></i></div><p class="count">Transformado 8 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Tornillo">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-industrial.png" alt="Grúa 7: coche con acabado Industrial"></div><div class="meta"><h3>Grúa 7</h3><p class="sub">Coche · Industrial</p><div class="dots"><i style="--c:#c8781e"></i><i style="--c:#3b3e42"></i><i style="--c:#d9d4c7"></i><i style="--c:#ff5a1f"></i></div><p class="count">Transformado 5 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Grúa 7">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-comic.png" alt="Viñeta: coche con acabado Cómic"></div><div class="meta"><h3>Viñeta</h3><p class="sub">Coche · Cómic</p><div class="dots"><i style="--c:#ffd23f"></i><i style="--c:#3a3f73"></i><i style="--c:#ff3b5c"></i><i style="--c:#41e2ff"></i></div><p class="count">Transformado 19 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Viñeta">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-metalico.png" alt="Azul noche: coche con acabado Metálico"></div><div class="meta"><h3>Azul noche</h3><p class="sub">Coche · Metálico</p><div class="dots"><i style="--c:#0f3fbf"></i><i style="--c:#2a2e35"></i><i style="--c:#c9cfd8"></i><i style="--c:#56c8ff"></i></div><p class="count">Transformado 3 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Azul noche">Borrar</button></div></article><article class="card empty"><div class="thumb"></div><div class="meta"><h3>Hueco libre</h3><p class="sub">Guarda tu próximo vehículo</p></div></article><div class="lock">libre</div><div class="lock">libre</div><div class="lock">libre</div></div>
+  </section>
+</div></div></div>
+    <div class="frame d" data-k="d-login"><div class="screen"><div class="s5 inf">
+  <div class="bg dim"><img src="img/robot-infernal.png" alt=""></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a>Taller</a><a>Hangar</a><a class="on">Entrar</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <section class="modal glass" role="dialog" aria-label="Entrar">
+    <button type="button" class="close" aria-label="Cerrar">×</button>
+    <h2>Entra en tu hangar</h2>
+    <p>Guarda hasta 20 vehículos con su acabado y sus colores.</p>
+    <form class="login-form" onsubmit="return false"><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" class="on">Entrar</button><button type="button" role="tab" aria-selected="false">Crear cuenta</button></div><label class="fld"><span>Correo electrónico</span><input type="email" value="piloto@ejemplo.com" autocomplete="email"></label><label class="fld"><span>Contraseña</span><input type="password" value="contrasena" autocomplete="current-password"></label><button type="submit" class="btn-primary">Entrar</button><p class="note">Sin cuenta puedes jugar con todo. La cuenta solo hace falta para guardar en el garaje (hasta 20 vehículos).</p></form>
+  </section>
+</div></div></div>
+    <div class="frame m" data-k="m-main"><div class="screen"><div class="s5">
+  <div class="bg"><img src="img/robot-juguete.png" alt="Robot con acabado Juguete en el estudio"></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a class="on">Taller</a><a>Hangar <span class="k">G</span></a><a>Entrar</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <div class="tele glass" aria-label="Telemetría"><div class="st">Estado <b>ROBOT</b></div><div>Transformaciones <b>12</b></div><div class="sy">Acabado <b>Juguete</b></div><span class="bar"></span></div>
+  <div class="tools"><button type="button" class="chip glass" aria-pressed="false">🔇 Sonido <span class="k">M</span></button></div>
+  <aside class="side glass"><div class="veh" role="radiogroup" aria-label="Vehículo"><button type="button" class="veh-b on" role="radio" aria-checked="true"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M4 17h40v-4l-6-2-6-6H16l-6 6-6 2z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="13" cy="18" r="3.5" fill="currentColor"/><circle cx="35" cy="18" r="3.5" fill="currentColor"/></svg><span>Coche</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><circle cx="10" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="38" cy="16" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M10 16l8-9h9l5 4h6l-6 5M18 7l6 9h8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg><span>Moto</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 17V5h26v12zM29 9h9l6 5v3H29" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><circle cx="11" cy="18" r="3.2" fill="currentColor"/><circle cx="21" cy="18" r="3.2" fill="currentColor"/><circle cx="37" cy="18" r="3.2" fill="currentColor"/></svg><span>Camión</span></button><button type="button" class="veh-b" role="radio" aria-checked="false"><svg viewBox="0 0 48 24" aria-hidden="true"><path d="M3 12l10-2 6-7h4l-3 7 12-1 6-5h4l-3 8 3 8h-4l-6-5-12-1 3 7h-4l-6-7z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Caza</span></button></div></aside>
+  <div class="dock glass">
+    <div><h4>Acabado <span class="k">A</span></h4><div class="acab" role="radiogroup" aria-label="Acabado"><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#e4573d;--b:#ffd166"><i></i><span>Low-poly</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#0f3fbf;--b:#c9cfd8"><i></i><span>Metálico</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ffd23f;--b:#ff3b5c"><i></i><span>Cómic</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#19f0ff;--b:#ff3df2"><i></i><span>Neón</span></button><button type="button" class="acab-b on" role="radio" aria-checked="true" style="--a:#ff4757;--b:#2f6fed"><i></i><span>Juguete</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#c8781e;--b:#3b3e42"><i></i><span>Industrial</span></button><button type="button" class="acab-b" role="radio" aria-checked="false" style="--a:#ff5a1a;--b:#2a1d18"><i></i><span>Infernal</span></button></div></div>
+    <span class="sep"></span>
+    <div><h4>Colores</h4><div class="zonas"><button type="button" class="zona"><i style="--c:#E4573D"></i><span>Carrocería</span><code>#E4573D</code></button><button type="button" class="zona"><i style="--c:#33414F"></i><span>Detalles</span><code>#33414F</code></button><button type="button" class="zona"><i style="--c:#FFD166"></i><span>Acento</span><code>#FFD166</code></button><button type="button" class="zona"><i style="--c:#7AF0FF"></i><span>Luces</span><code>#7AF0FF</code></button></div></div>
+    <button type="button" class="go">Volver</button>
+    <button type="button" class="save" aria-label="Guardar en el hangar">＋<small>Guardar</small></button>
+  </div>
+  <div class="hint">Arrastra para girar · rueda para acercar</div>
+</div></div></div>
+    <div class="frame m" data-k="m-garage"><div class="screen"><div class="s5 inf">
+  <div class="bg dim"><img src="img/robot-infernal.png" alt=""></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a>Taller</a><a class="on">Hangar <span class="k">G</span></a><a>Salir</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <section class="panel glass">
+    <div class="ph"><div><h2>Hangar</h2><p>Carga un vehículo para seguir transformándolo.</p></div><div class="cnt">06<small> / 20</small></div></div>
+    <div class="slots"><article class="card"><div class="thumb"><img src="img/coche-infernal.png" alt="Brasa: coche con acabado Infernal"></div><div class="meta"><h3>Brasa</h3><p class="sub">Coche · Infernal</p><div class="dots"><i style="--c:#2a1d18"></i><i style="--c:#141012"></i><i style="--c:#ff6a1a"></i><i style="--c:#ff3a0a"></i></div><p class="count">Transformado 31 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Brasa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-neon.png" alt="Cometa: coche con acabado Neón"></div><div class="meta"><h3>Cometa</h3><p class="sub">Coche · Neón</p><div class="dots"><i style="--c:#0b0e16"></i><i style="--c:#3b4cff"></i><i style="--c:#ff3df2"></i><i style="--c:#19f0ff"></i></div><p class="count">Transformado 12 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Cometa">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-juguete.png" alt="Tornillo: coche con acabado Juguete"></div><div class="meta"><h3>Tornillo</h3><p class="sub">Coche · Juguete</p><div class="dots"><i style="--c:#ff4757"></i><i style="--c:#2f6fed"></i><i style="--c:#ffc312"></i><i style="--c:#2ee6a6"></i></div><p class="count">Transformado 8 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Tornillo">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-industrial.png" alt="Grúa 7: coche con acabado Industrial"></div><div class="meta"><h3>Grúa 7</h3><p class="sub">Coche · Industrial</p><div class="dots"><i style="--c:#c8781e"></i><i style="--c:#3b3e42"></i><i style="--c:#d9d4c7"></i><i style="--c:#ff5a1f"></i></div><p class="count">Transformado 5 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Grúa 7">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-comic.png" alt="Viñeta: coche con acabado Cómic"></div><div class="meta"><h3>Viñeta</h3><p class="sub">Coche · Cómic</p><div class="dots"><i style="--c:#ffd23f"></i><i style="--c:#3a3f73"></i><i style="--c:#ff3b5c"></i><i style="--c:#41e2ff"></i></div><p class="count">Transformado 19 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Viñeta">Borrar</button></div></article><article class="card"><div class="thumb"><img src="img/coche-metalico.png" alt="Azul noche: coche con acabado Metálico"></div><div class="meta"><h3>Azul noche</h3><p class="sub">Coche · Metálico</p><div class="dots"><i style="--c:#0f3fbf"></i><i style="--c:#2a2e35"></i><i style="--c:#c9cfd8"></i><i style="--c:#56c8ff"></i></div><p class="count">Transformado 3 veces</p></div><div class="acts"><button type="button" class="act-load">Cargar</button><button type="button" class="act-del" aria-label="Borrar Azul noche">Borrar</button></div></article><article class="card empty"><div class="thumb"></div><div class="meta"><h3>Hueco libre</h3><p class="sub">Guarda tu próximo vehículo</p></div></article><div class="lock">libre</div><div class="lock">libre</div><div class="lock">libre</div></div>
+  </section>
+</div></div></div>
+    <div class="frame m" data-k="m-login"><div class="screen"><div class="s5 inf">
+  <div class="bg dim"><img src="img/robot-infernal.png" alt=""></div>
+  <header class="top">
+    <div class="logo">Mecha<b>Shift</b></div>
+    <nav class="nav glass"><a>Taller</a><a>Hangar</a><a class="on">Entrar</a></nav>
+    <button type="button" class="menu glass" aria-label="Menú">☰</button>
+  </header>
+  <section class="modal glass" role="dialog" aria-label="Entrar">
+    <button type="button" class="close" aria-label="Cerrar">×</button>
+    <h2>Entra en tu hangar</h2>
+    <p>Guarda hasta 20 vehículos con su acabado y sus colores.</p>
+    <form class="login-form" onsubmit="return false"><div class="tabs" role="tablist"><button type="button" role="tab" aria-selected="true" class="on">Entrar</button><button type="button" role="tab" aria-selected="false">Crear cuenta</button></div><label class="fld"><span>Correo electrónico</span><input type="email" value="piloto@ejemplo.com" autocomplete="email"></label><label class="fld"><span>Contraseña</span><input type="password" value="contrasena" autocomplete="current-password"></label><button type="submit" class="btn-primary">Entrar</button><p class="note">Sin cuenta puedes jugar con todo. La cuenta solo hace falta para guardar en el garaje (hasta 20 vehículos).</p></form>
+  </section>
+</div></div></div>
+  </div>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  const state = { screen: q.get('s') || 'main', device: q.get('d') || 'd' };
+  const vp = document.getElementById('vp');
+  function fit() {
+    const f = vp.querySelector('.frame.show'); if (!f) return;
+    const pad = 24, w = f.offsetWidth, h = f.offsetHeight;
+    const s = Math.min(1, (vp.clientWidth - pad * 2) / w, (vp.clientHeight - pad * 2) / h);
+    f.style.transform = `scale(${s}) translate(-50%, -50%)`;
+  }
+  function show() {
+    document.querySelectorAll('[data-screen]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.screen === state.screen)));
+    document.querySelectorAll('[data-device]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.device === state.device)));
+    document.querySelectorAll('.frame').forEach((f) => f.classList.toggle('show', f.dataset.k === `${state.device}-${state.screen}`));
+    fit();
+  }
+  document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => { state.screen = b.dataset.screen; show(); }));
+  document.querySelectorAll('[data-device]').forEach((b) => b.addEventListener('click', () => { state.device = b.dataset.device; show(); }));
+  new ResizeObserver(fit).observe(vp);
+  show();
+</script>
+</body>
+</html>
