@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 
 import { captureCanvas, waitForAnimationFrames } from "./canvas";
 import { diffRatio, type RgbaImage } from "./pixels";
@@ -84,6 +84,73 @@ export async function maxFrameGap(page: Page): Promise<string> {
   const firstInput = (await readStateTransitions(page)).find((t) => t.state === INPUT_EVENT);
   const since = firstInput ? `, empieza ${(at - firstInput.at).toFixed(0)} ms después de la primera acción` : "";
   return `${gap.toFixed(0)} ms${since}`;
+}
+
+/** Ritmo de fotogramas desde la primera acción del usuario. */
+export interface FrameStats {
+  /** Mayor hueco entre dos fotogramas consecutivos, en ms. */
+  readonly maxGapMs: number;
+  /** Instante del mayor hueco respecto a la primera acción, en ms. */
+  readonly maxGapAfterInputMs: number;
+  /** Fotogramas por segundo medios. */
+  readonly fps: number;
+  readonly frames: number;
+}
+
+/**
+ * Ritmo de fotogramas registrado por `recordStateTransitions` desde la primera
+ * acción del usuario (clic o barra espaciadora) hasta ahora.
+ */
+export async function frameStatsSinceFirstInput(page: Page): Promise<FrameStats> {
+  const firstInput = (await readStateTransitions(page)).find((t) => t.state === INPUT_EVENT);
+  if (!firstInput) throw new Error("No se registró ninguna acción del usuario");
+  return page.evaluate(
+    ({ key, from }) => {
+      const raw: unknown = Reflect.get(window, `${key}Frames`);
+      const frames = (Array.isArray(raw) ? raw.map(Number) : []).filter((t) => t >= from);
+      let maxGapMs = 0;
+      let maxGapAt = from;
+      for (let i = 1; i < frames.length; i += 1) {
+        const gap = (frames[i] ?? 0) - (frames[i - 1] ?? 0);
+        if (gap > maxGapMs) {
+          maxGapMs = gap;
+          maxGapAt = frames[i - 1] ?? from;
+        }
+      }
+      const span = frames.length > 1 ? (frames.at(-1) ?? 0) - (frames[0] ?? 0) : 0;
+      return {
+        maxGapMs,
+        maxGapAfterInputMs: maxGapAt - from,
+        fps: span > 0 ? ((frames.length - 1) * 1000) / span : 0,
+        frames: frames.length,
+      };
+    },
+    { key: RECORDER_KEY, from: firstInput.at },
+  );
+}
+
+/**
+ * Anota en el informe la duración de la ida y de la vuelta de un ciclo completo
+ * y el ritmo de fotogramas durante el ciclo. Devuelve las medidas.
+ */
+export async function annotateCycle(
+  page: Page,
+  testInfo: TestInfo,
+): Promise<{ forwardMs: number; backMs: number; frames: FrameStats }> {
+  const transitions = await readStateTransitions(page);
+  const forwardMs = durationFromInput(transitions, "robot", 0);
+  const backMs = durationFromInput(transitions, "vehicle", 1);
+  const frames = await frameStatsSinceFirstInput(page);
+  testInfo.annotations.push(
+    { type: "ida (ms)", description: forwardMs.toFixed(0) },
+    { type: "vuelta (ms)", description: backMs.toFixed(0) },
+    { type: "fps durante el ciclo", description: frames.fps.toFixed(1) },
+    {
+      type: "mayor hueco entre fotogramas",
+      description: `${frames.maxGapMs.toFixed(0)} ms, empieza ${frames.maxGapAfterInputMs.toFixed(0)} ms después de la primera acción`,
+    },
+  );
+  return { forwardMs, backMs, frames };
 }
 
 /** Solo los cambios de estado, sin las acciones del usuario. */

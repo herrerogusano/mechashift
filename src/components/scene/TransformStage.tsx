@@ -12,7 +12,7 @@ import { qualityLevel, renderPixelRatio, type DisplayInfo, type QualityLevel } f
 import { isMoving, type TransformState } from "@/lib/transform/state";
 import type { WebGLStatus } from "@/lib/webgl";
 
-import { useDebugFlag, useFinishParam, useReducedMotion, useWebGLSupport } from "./client-flags";
+import { useDebugFlag, useFinishParam, useQualityParam, useReducedMotion, useWebGLSupport } from "./client-flags";
 import { DebugPanel } from "./DebugPanel";
 import { FinishBackOverlay, FinishFrontOverlay } from "./FinishOverlays";
 import { FinishSelect } from "./FinishSelect";
@@ -56,7 +56,10 @@ function formatProgress(progress: number): string {
 }
 
 function formatGpuInfo(info: GpuInfo): string {
-  return `Memoria de GPU: ${info.geometries} geometrías · ${info.textures} texturas · ${info.programs} programas`;
+  return (
+    `Memoria de GPU: ${info.geometries} geometrías · ${info.textures} texturas · ${info.programs} programas. ` +
+    `Último fotograma: ${info.calls} llamadas · ${info.triangles} triángulos`
+  );
 }
 
 function currentDisplay(): DisplayInfo {
@@ -84,6 +87,7 @@ export function TransformStage() {
   const debug = useDebugFlag();
   const reducedMotion = useReducedMotion();
   const finishParam = useFinishParam();
+  const qualityParam = useQualityParam();
 
   // El acabado inicial sale de `?finish=` (un id desconocido cae en el de por defecto);
   // después manda la elección del usuario.
@@ -186,6 +190,8 @@ export function TransformStage() {
     element.dataset.geometries = String(info.geometries);
     element.dataset.textures = String(info.textures);
     element.dataset.programs = String(info.programs);
+    element.dataset.calls = String(info.calls);
+    element.dataset.triangles = String(info.triangles);
   }, []);
 
   const handleSeek = useCallback((progress: number) => controller.seek(progress), [controller]);
@@ -193,8 +199,10 @@ export function TransformStage() {
   const { dpr, quality } = useMemo((): { dpr: number; quality: QualityLevel } => {
     if (webglSupport !== true) return { dpr: 1, quality: "high" };
     const display = currentDisplay();
-    return { dpr: renderPixelRatio(display), quality: qualityLevel(display) };
-  }, [webglSupport]);
+    // Solo en diagnóstico se puede forzar la calidad (para medir el coste de los efectos).
+    const forced = debug ? qualityParam : null;
+    return { dpr: renderPixelRatio(display), quality: forced ?? qualityLevel(display) };
+  }, [webglSupport, debug, qualityParam]);
 
   let status: WebGLStatus = "pending";
   if (webglSupport === false) status = "unsupported";

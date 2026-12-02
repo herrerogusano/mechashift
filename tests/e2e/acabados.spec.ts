@@ -1,11 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { blockingViolations } from "./utils/a11y";
-import { captureCanvas, waitForAnimationFrames } from "./utils/canvas";
+import { armAnimationCaptures, readAnimationCaptures, waitForAnimationFrames } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES, finishSelect, nextFinish, readGpuMemory, type FinishId } from "./utils/finishes";
 import { diffRatio, nonUniformRatio, type RgbaImage } from "./utils/pixels";
 import {
+  annotateCycle,
   captureWhenSettled,
   openScene,
   readStateTransitions,
@@ -21,11 +22,15 @@ import {
  *
  * Los acabados con postproceso o materiales físicos dibujan pocos fotogramas
  * por segundo con WebGL por software (medido en Windows: 4–16 fps a 1280 × 720),
- * así que estas pruebas tienen un tiempo máximo propio. Ninguna mide
- * duraciones: no esperan a un bucle sin parones al abrir (las capturas quietas
- * ya esperan a que la imagen deje de cambiar).
+ * así que estas pruebas tienen un tiempo máximo propio. No esperan a un bucle
+ * sin parones al abrir: las capturas quietas esperan a que la imagen deje de
+ * cambiar, y la duración de la ida se acota con el mayor hueco medido.
  */
 const FINISH_TEST_TIMEOUT = 240_000;
+/** Duración nominal de vehículo a robot (ritmo épico), en ms. */
+const FORWARD_DURATION_MS = 3_600;
+/** Margen para la entrega del clic y el registro del cambio de estado, en ms. */
+const INPUT_SLACK_MS = 1_000;
 /** Proporción mínima de píxeles distintos del primero: el lienzo tiene contenido. */
 const MIN_NON_UNIFORM_RATIO = 0.05;
 /** Proporción mínima de píxeles que cambian entre vehículo y robot. */
@@ -33,7 +38,12 @@ const MIN_STATE_DIFF_RATIO = 0.05;
 /** Proporción mínima de cambio entre dos capturas durante la animación. */
 const MIN_ANIMATION_DIFF_RATIO = 0.01;
 /** Fotogramas entre las dos capturas tomadas durante la transformación. */
-const FRAMES_BETWEEN_ANIMATION_CAPTURES = 3;
+const FRAMES_BETWEEN_ANIMATION_CAPTURES = 2;
+/**
+ * Separación mínima en tiempo real entre esas dos capturas (un 14 % de la ida),
+ * para que el cambio no dependa de cuántos fotogramas suelte el navegador.
+ */
+const MIN_ANIMATION_CAPTURE_SEPARATION_MS = 500;
 /** Fotogramas que se dejan pasar tras fijar el deslizador antes de capturar. */
 const FRAMES_AFTER_SEEK = 3;
 /**
@@ -78,6 +88,14 @@ async function fullCycle(page: Page, scene: Locator): Promise<void> {
   await page.getByRole("button", { name: "Volver" }).click();
   await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
   expect(statesOnly(await readStateTransitions(page))).toEqual(["transforming", "robot", "reverting", "vehicle"]);
+
+  // Tiempo real: la ida dura 3,6 s aunque haya pocos fotogramas. El estado cambia en el
+  // primer fotograma después de los 3,6 s, así que se retrasa como mucho un hueco entre
+  // fotogramas (más la entrega del clic). Una ida estirada por fotogramas lentos no cabe.
+  const { forwardMs, backMs, frames } = await annotateCycle(page, test.info());
+  expect(forwardMs).toBeGreaterThanOrEqual(FORWARD_DURATION_MS);
+  expect(forwardMs).toBeLessThanOrEqual(FORWARD_DURATION_MS + frames.maxGapMs + INPUT_SLACK_MS);
+  expect(backMs).toBeLessThan(forwardMs);
 }
 
 test.describe("acabados", () => {
@@ -103,14 +121,18 @@ test.describe("acabados", () => {
       annotate("vehículo: nonUniformRatio", nonUniformRatio(vehicle));
       expect(nonUniformRatio(vehicle)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
 
+      // Las dos capturas se toman dentro de la página, en cuanto empieza la ida, para que
+      // caigan en sus 3,6 s reales aunque el acabado dibuje pocos fotogramas por segundo.
+      await armAnimationCaptures(scene, FRAMES_BETWEEN_ANIMATION_CAPTURES, MIN_ANIMATION_CAPTURE_SEPARATION_MS);
       await page.getByRole("button", { name: "Transformar" }).click();
-      await expect(scene).toHaveAttribute("data-transform-state", "transforming");
-      const during1 = await captureCanvas(scene);
-      await waitForAnimationFrames(page, FRAMES_BETWEEN_ANIMATION_CAPTURES);
-      const during2 = await captureCanvas(scene);
-      await expect(scene).toHaveAttribute("data-transform-state", "transforming");
-      annotate("durante la transformación: diffRatio", diffRatio(during1, during2));
-      expect(diffRatio(during1, during2)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
+      const during = await readAnimationCaptures(page, STATE_TIMEOUT);
+      test.info().annotations.push({
+        type: "capturas durante la ida (inicio y fin de cada una, ms desde el comienzo)",
+        description: during.timesMs.map((t) => t.toFixed(0)).join(" / "),
+      });
+      expect(during.states).toEqual(["transforming", "transforming"]);
+      annotate("durante la transformación: diffRatio", diffRatio(during.first, during.second));
+      expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
 
       await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
       const robot = await settled(page, scene);
@@ -208,6 +230,28 @@ test.describe("acabados", () => {
       await expect(select.locator("option:checked")).toHaveText(finish.name);
       expect(await blockingViolations(page), finish.id).toEqual([]);
     }
+    expect(errors).toEqual([]);
+  });
+
+  test("con calidad baja el contorno del cómic se reduce: menos llamadas y triángulos por fotograma", async ({
+    page,
+  }) => {
+    const errors = collectBrowserErrors(page);
+    const cost: Record<"high" | "low", { calls: number; triangles: number }> = {
+      high: { calls: 0, triangles: 0 },
+      low: { calls: 0, triangles: 0 },
+    };
+    for (const quality of ["high", "low"] as const) {
+      const scene = await open(page, `/?finish=comic&debug=1&quality=${quality}`);
+      await expect(scene).toHaveAttribute("data-quality", quality);
+      await settled(page, scene);
+      const { calls, triangles } = await readGpuMemory(page);
+      cost[quality] = { calls, triangles };
+      test.info().annotations.push({ type: `cómic, calidad ${quality}`, description: `${calls} llamadas, ${triangles} triángulos` });
+    }
+    // El contorno sigue (la pasada existe), pero sin las mallas de detalle.
+    expect(cost.low.calls).toBeLessThan(cost.high.calls);
+    expect(cost.low.triangles).toBeLessThan(cost.high.triangles);
     expect(errors).toEqual([]);
   });
 

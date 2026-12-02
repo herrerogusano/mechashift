@@ -24,5 +24,13 @@ export const DEFAULT_SPARK_SIZE = 0.09;
 export const LIGHT_PANEL = "rgba(255, 255, 255, 0.62)";
 export const DARK_PANEL = "rgba(8, 10, 16, 0.62)";
 
+/**
+ * Marca (`object.userData[DETAIL_MESH_FLAG] === true`) de las mallas
+ * decorativas: las que no son la primera malla de su pieza del rig, y los
+ * adornos del entorno que un acabado quiera tratar igual. Con calidad baja,
+ * los efectos caros pueden saltárselas (por ejemplo, el contorno del cómic).
+ */
+export const DETAIL_MESH_FLAG = "detailMesh";
+
 /** Ángulo para mirar hacia abajo los planos del suelo. */
 export const FLOOR_ROTATION_X = -Math.PI / 2;

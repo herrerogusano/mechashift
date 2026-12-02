@@ -2,6 +2,8 @@
 
 import type { Group } from "three";
 
+import { DETAIL_MESH_FLAG } from "@/lib/finishes/shared";
+
 import type { FinishRuntime } from "./finish-runtime";
 
 /** Longitud de los ejes de diagnóstico de cada pieza. */
@@ -49,6 +51,8 @@ export function RigModel({ runtime, showAxes, registerPart }: RigModelProps) {
                 scale={s.scale ?? [1, 1, 1]}
                 castShadow
                 receiveShadow
+                // La primera malla es el cuerpo de la pieza; las demás, detalles.
+                userData={{ [DETAIL_MESH_FLAG]: index > 0 }}
               >
                 {edges && edgeMaterial ? (
                   <lineSegments geometry={edges.geometry(s.primitive)} material={edgeMaterial} />

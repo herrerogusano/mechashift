@@ -25,7 +25,14 @@ import { OutlineEffect } from "three/addons/effects/OutlineEffect.js";
 import { backInOut } from "@/lib/easing";
 
 import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, FLOOR_ROTATION_X, LIGHT_PANEL } from "./shared";
+import {
+  DEFAULT_EYE_LIGHT,
+  DEFAULT_SPARK_SPEED,
+  DEFAULT_SWEEP,
+  DETAIL_MESH_FLAG,
+  FLOOR_ROTATION_X,
+  LIGHT_PANEL,
+} from "./shared";
 import type { Finish, FinishEnvironment, FinishRenderContext, RenderPipeline } from "./types";
 
 /** Tonos del sombreado (rampa de tres escalones). */
@@ -69,6 +76,8 @@ function createEnvironment(): FinishEnvironment {
   pad.rotation.x = FLOOR_ROTATION_X;
   pad.position.y = -0.01;
   pad.receiveShadow = true;
+  // Con calidad baja, la peana no lleva contorno.
+  pad.userData[DETAIL_MESH_FLAG] = true;
   root.add(pad);
 
   return {
@@ -93,13 +102,36 @@ function collectOutlineMaterials(scene: Scene, into: Set<Material>): void {
 }
 
 /**
+ * Contorno con calidad baja: más fino y solo en las mallas principales de cada
+ * pieza (sin los detalles decorativos ni la peana). Reduce las llamadas de
+ * dibujo y los fragmentos de la pasada del contorno sin perder la silueta de
+ * tinta, que es lo que define el acabado.
+ */
+export const OUTLINE_LOW_THICKNESS = 0.003;
+
+/** Oculta las mallas de detalle mientras se dibuja el contorno; devuelve las ocultas. */
+function hideDetailMeshes(scene: Scene): Object3D[] {
+  const hidden: Object3D[] = [];
+  scene.traverse((object) => {
+    if (object.visible && object.userData[DETAIL_MESH_FLAG] === true) {
+      object.visible = false;
+      hidden.push(object);
+    }
+  });
+  return hidden;
+}
+
+/**
  * Contorno de tinta con `OutlineEffect`. `autoClear = true` es obligatorio:
  * `OutlineEffect` lee `this.autoClear` sin inicializarlo y, sin él, el lienzo
  * no se borra entre fotogramas (el robot no llega a verse montado).
+ *
+ * Con calidad baja, el contorno es más fino (`OUTLINE_LOW_THICKNESS`) y no se
+ * dibuja en las mallas marcadas como detalle (`DETAIL_MESH_FLAG`).
  */
-export function createComicPipeline({ renderer, scene, camera }: FinishRenderContext): RenderPipeline {
+export function createComicPipeline({ renderer, scene, camera, quality }: FinishRenderContext): RenderPipeline {
   const effect = new OutlineEffect(renderer, {
-    defaultThickness: OUTLINE.defaultThickness,
+    defaultThickness: quality === "low" ? OUTLINE_LOW_THICKNESS : OUTLINE.defaultThickness,
     defaultColor: [...OUTLINE.defaultColor],
     defaultAlpha: OUTLINE.defaultAlpha,
   });
@@ -120,7 +152,18 @@ export function createComicPipeline({ renderer, scene, camera }: FinishRenderCon
           for (const material of list) hideOutline(material);
         }
       });
-      effect.render(scene, camera);
+      if (quality === "high") {
+        effect.render(scene, camera);
+        return;
+      }
+      // Lo mismo que `effect.render`, pero sin las mallas de detalle en la pasada del contorno.
+      const previousAutoClear = renderer.autoClear;
+      renderer.autoClear = effect.autoClear;
+      renderer.render(scene, camera);
+      renderer.autoClear = previousAutoClear;
+      const hidden = hideDetailMeshes(scene);
+      effect.renderOutline(scene, camera);
+      for (const object of hidden) object.visible = true;
     },
     setSize() {},
     dispose() {

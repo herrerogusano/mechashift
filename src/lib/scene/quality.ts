@@ -23,7 +23,9 @@ export interface DisplayInfo {
  * Nivel de calidad de los efectos:
  * - `high`: los efectos de la referencia tal cual.
  * - `low` (pantalla táctil o muy pequeña): resplandor a media resolución, la
- *   mitad de partículas y mapas de sombra más pequeños (ver `QUALITY_SETTINGS`).
+ *   mitad de partículas y mapas de sombra más pequeños (ver `QUALITY_SETTINGS`),
+ *   y el contorno del cómic más fino y solo en las mallas principales (ver
+ *   `createComicPipeline`).
  */
 export type QualityLevel = "high" | "low";
 

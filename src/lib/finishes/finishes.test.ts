@@ -19,7 +19,8 @@ import { poseAt } from "@/lib/rigs/pose";
 import { COLOR_SLOTS, type ColorSlot } from "@/lib/rigs/types";
 import { GeometryCache } from "@/lib/three/geometry";
 
-import { createComicPipeline } from "./comic";
+import { createComicPipeline, OUTLINE, OUTLINE_LOW_THICKNESS } from "./comic";
+import { DETAIL_MESH_FLAG } from "./shared";
 import {
   createSlotMaterials,
   DEFAULT_FINISH_ID,
@@ -316,30 +317,67 @@ describe("efectos de los acabados", () => {
     expect(withPipeline).toEqual(["comic", "neon", "infernal"]);
   });
 
-  it("el contorno del cómic borra el lienzo en cada render (OutlineEffect con autoClear = true)", () => {
-    const seen: unknown[] = [];
+  /**
+   * Renderer falso: anota, en cada `render`, si borra el lienzo, cuántas mallas
+   * visibles hay y el grosor del contorno de los materiales puestos.
+   */
+  function comicRenderSpy(quality: "high" | "low") {
+    const calls: { autoClear: unknown; visibleMeshes: number; thickness: number | null }[] = [];
+    const scene = new Scene();
     const renderer = {
       autoClear: true,
       shadowMap: { enabled: true },
       render() {
-        seen.push(this.autoClear);
+        let visibleMeshes = 0;
+        let thickness: number | null = null;
+        scene.traverseVisible((object) => {
+          if (!(object instanceof Mesh)) return;
+          visibleMeshes += 1;
+          const uniform: unknown = Reflect.get(object.material, "uniforms");
+          const value = uniform && typeof uniform === "object" ? Reflect.get(uniform, "outlineThickness") : undefined;
+          if (value && typeof value === "object") thickness = Number(Reflect.get(value, "value"));
+        });
+        calls.push({ autoClear: this.autoClear, visibleMeshes, thickness });
       },
     };
-    const scene = new Scene();
     const set = createSlotMaterials(getFinish("comic"));
-    scene.add(new Mesh(new GeometryCache(getFinish("comic").geometry).get({ kind: "box", width: 1, height: 1, depth: 1 }), set.materials.primary));
+    const geometry = new GeometryCache(getFinish("comic").geometry).get({ kind: "box", width: 1, height: 1, depth: 1 });
+    const body = new Mesh(geometry, set.materials.primary);
+    const detail = new Mesh(geometry, set.materials.accent);
+    detail.userData[DETAIL_MESH_FLAG] = true;
+    scene.add(body, detail);
     const pipeline = createComicPipeline({
       renderer: renderer as unknown as WebGLRenderer,
       scene,
       camera: new PerspectiveCamera(),
-      quality: "high",
+      quality,
     });
     pipeline.render({ state: "vehicle" });
-    // Primer render: la escena con autoClear del efecto; segundo: el contorno, sin borrar encima.
-    expect(seen).toEqual([true, false]);
-    expect(renderer.autoClear).toBe(true);
-    pipeline.dispose();
-    set.dispose();
+    return { calls, renderer, detail, cleanup: () => (pipeline.dispose(), set.dispose()) };
+  }
+
+  it.each(["high", "low"] as const)(
+    "el contorno del cómic borra el lienzo en cada render (autoClear = true), calidad %s",
+    (quality) => {
+      const { calls, renderer, cleanup } = comicRenderSpy(quality);
+      // Primer render: la escena borrando el lienzo; segundo: el contorno, sin borrar encima.
+      expect(calls.map((c) => c.autoClear)).toEqual([true, false]);
+      expect(renderer.autoClear).toBe(true);
+      cleanup();
+    },
+  );
+
+  it("con calidad baja el contorno del cómic es más fino y se salta las mallas de detalle", () => {
+    const high = comicRenderSpy("high");
+    const low = comicRenderSpy("low");
+    expect(high.calls[1]).toMatchObject({ visibleMeshes: 2, thickness: OUTLINE.defaultThickness });
+    expect(low.calls[1]).toMatchObject({ visibleMeshes: 1, thickness: OUTLINE_LOW_THICKNESS });
+    expect(OUTLINE_LOW_THICKNESS).toBeLessThan(OUTLINE.defaultThickness);
+    // La escena se dibuja entera en los dos casos y la malla de detalle vuelve a ser visible.
+    expect(low.calls[0]?.visibleMeshes).toBe(2);
+    expect(low.detail.visible).toBe(true);
+    high.cleanup();
+    low.cleanup();
   });
 
   it("el neón dibuja aristas de luz en las ranuras de chapa y no en ojos ni luces", () => {

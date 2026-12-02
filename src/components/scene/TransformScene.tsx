@@ -26,11 +26,15 @@ const RENDER_PRIORITY = 1;
 /** Cada cuántos fotogramas se informa de la memoria de GPU en diagnóstico. */
 const GPU_INFO_EVERY_FRAMES = 5;
 
-/** Recursos de GPU vivos según `renderer.info` (diagnóstico). */
+/** Recursos de GPU vivos y coste del último fotograma según `renderer.info` (diagnóstico). */
 export interface GpuInfo {
   readonly geometries: number;
   readonly textures: number;
   readonly programs: number;
+  /** Llamadas de dibujo del último fotograma, sumando todas las pasadas. */
+  readonly calls: number;
+  /** Triángulos del último fotograma, sumando todas las pasadas. */
+  readonly triangles: number;
 }
 
 interface TransformSceneProps {
@@ -106,8 +110,14 @@ export function TransformScene({
     onProgressFrame?.(progress);
     frameCount.current += 1;
     if (onGpuInfo && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
-      const { memory, programs } = state.gl.info;
-      onGpuInfo({ geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 });
+      const { memory, programs, render } = state.gl.info;
+      onGpuInfo({
+        geometries: memory.geometries,
+        textures: memory.textures,
+        programs: programs?.length ?? 0,
+        calls: render.calls,
+        triangles: render.triangles,
+      });
     }
   }, RENDER_PRIORITY);
 

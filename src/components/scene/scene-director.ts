@@ -254,6 +254,9 @@ export class SceneDirector {
     const dt = Math.min(delta, MAX_FRAME_DT);
     const p = this.controller.progress;
     const runtime = this.runtime;
+    // Estadísticas de dibujo del fotograma entero (todas las pasadas), para el diagnóstico.
+    gl.info.autoReset = false;
+    gl.info.reset();
     if (!runtime) {
       gl.render(scene, camera);
       return p;

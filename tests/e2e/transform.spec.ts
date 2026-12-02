@@ -4,6 +4,7 @@ import { captureCanvas, readWebGLInfo, waitForAnimationFrames } from "./utils/ca
 import { collectBrowserErrors } from "./utils/console";
 import { diffRatio, nonUniformRatio } from "./utils/pixels";
 import {
+  annotateCycle,
   captureWhenSettled,
   durationFromInput,
   maxFrameGap,
@@ -17,10 +18,18 @@ import {
 /** Duración nominal de vehículo a robot (ritmo épico), en ms. */
 const FORWARD_DURATION_MS = 3_600;
 /**
- * Margen superior de la ida: el tween de GSAP va por tiempo real, pero
- * SwiftShader puede alargar fotogramas y GSAP compensa los saltos muy largos.
+ * Margen superior de la ida. La línea de tiempo va en tiempo real (sin el
+ * suavizado de retrasos de GSAP): un fotograma lento no la alarga, solo
+ * retrasa hasta el siguiente fotograma el cambio de estado.
  */
 const FORWARD_DURATION_MAX_MS = 6_000;
+/**
+ * Mayor hueco admitido entre dos fotogramas durante el ciclo con low-poly. Con
+ * la línea de tiempo en tiempo real, un parón ya no alarga la ida (la animación
+ * salta), así que es esta comprobación la que detecta un bloqueo de la escena
+ * durante la transformación. Medido: 267–317 ms en el CI y 283–367 ms en Linux.
+ */
+const MAX_ANIMATION_FRAME_GAP_MS = 1_000;
 /** Con movimiento reducido, la transformación (fundido) llega a robot antes de este tiempo. */
 const REDUCED_MOTION_MAX_MS = 1_500;
 /** Proporción mínima de píxeles distintos del primero: el lienzo tiene contenido. */
@@ -81,22 +90,19 @@ test.describe("transformación del coche", () => {
       await button.click();
     });
 
-    const transitions = await readStateTransitions(page);
-    const forward = durationFromInput(transitions, "robot", 0);
-    const back = durationFromInput(transitions, "vehicle", 1);
-    testInfo.annotations.push({ type: "ida (ms)", description: forward.toFixed(0) });
-    testInfo.annotations.push({ type: "vuelta (ms)", description: back.toFixed(0) });
-    testInfo.annotations.push({ type: "mayor hueco entre fotogramas", description: await maxFrameGap(page) });
-    expect(forward).toBeGreaterThanOrEqual(FORWARD_DURATION_MS);
-    expect(forward).toBeLessThanOrEqual(FORWARD_DURATION_MAX_MS);
-    expect(back).toBeLessThan(forward);
+    const { forwardMs, backMs, frames } = await annotateCycle(page, testInfo);
+    expect(forwardMs).toBeGreaterThanOrEqual(FORWARD_DURATION_MS);
+    expect(forwardMs).toBeLessThanOrEqual(FORWARD_DURATION_MAX_MS);
+    expect(backMs).toBeLessThan(forwardMs);
+    expect(frames.maxGapMs).toBeLessThan(MAX_ANIMATION_FRAME_GAP_MS);
     expect(errors).toEqual([]);
   });
 
-  test("la barra espaciadora transforma y vuelve", async ({ page }) => {
+  test("la barra espaciadora transforma y vuelve", async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page);
     await expectFullCycle(page, scene, () => page.keyboard.press("Space"));
+    await annotateCycle(page, testInfo);
     expect(errors).toEqual([]);
   });
 

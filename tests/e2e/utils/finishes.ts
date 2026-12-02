@@ -33,6 +33,10 @@ export interface GpuMemory {
   readonly geometries: number;
   readonly textures: number;
   readonly programs: number;
+  /** Llamadas de dibujo del último fotograma (todas las pasadas). */
+  readonly calls: number;
+  /** Triángulos del último fotograma (todas las pasadas). */
+  readonly triangles: number;
 }
 
 /**
@@ -43,13 +47,18 @@ export interface GpuMemory {
 export async function readGpuMemory(page: Page): Promise<GpuMemory> {
   const panel = page.getByTestId("gpu-memory");
   const read = async (): Promise<GpuMemory | null> => {
-    const [geometries, textures, programs] = await Promise.all([
-      panel.getAttribute("data-geometries"),
-      panel.getAttribute("data-textures"),
-      panel.getAttribute("data-programs"),
-    ]);
-    if (geometries === null || textures === null || programs === null) return null;
-    return { geometries: Number(geometries), textures: Number(textures), programs: Number(programs) };
+    const values = await Promise.all(
+      ["geometries", "textures", "programs", "calls", "triangles"].map((name) => panel.getAttribute(`data-${name}`)),
+    );
+    if (values.some((v) => v === null)) return null;
+    const [geometries, textures, programs, calls, triangles] = values.map(Number);
+    return {
+      geometries: geometries ?? NaN,
+      textures: textures ?? NaN,
+      programs: programs ?? NaN,
+      calls: calls ?? NaN,
+      triangles: triangles ?? NaN,
+    };
   };
   let previous: GpuMemory | null = null;
   let latest: GpuMemory | null = null;
