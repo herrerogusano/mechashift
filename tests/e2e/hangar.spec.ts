@@ -160,7 +160,12 @@ test.describe("hangar con sesión (proyecto real)", () => {
   });
 
   test("credenciales incorrectas: mensaje en español y sin sesión", async ({ page }) => {
-    const errors = collectBrowserErrors(page);
+    // Errores de consola con su origen: el 400 tolerado debe venir del endpoint de contraseña de Auth.
+    const errors: { text: string; url: string }[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push({ text: message.text(), url: message.location().url });
+    });
+    page.on("pageerror", (error) => errors.push({ text: `pageerror: ${error.message}`, url: "" }));
     const scene = await openScene(page, "/", { stableFrames: false });
     await clickNav(page, "Entrar");
     const dialog = page.getByTestId("auth-dialog");
@@ -169,7 +174,11 @@ test.describe("hangar con sesión (proyecto real)", () => {
     await dialog.getByRole("button", { name: "Entrar", exact: true }).click();
     await expect(dialog.getByRole("alert")).toHaveText("Correo o contraseña incorrectos.");
     await expect(scene).toHaveAttribute("data-garage", "signed-out");
-    // La respuesta 400 de Supabase Auth aparece en la consola como recurso fallido; ningún otro error.
-    expect(errors.filter((error) => !/status of 400/.test(error))).toEqual([]);
+    // La respuesta 400 de Supabase Auth (`/auth/v1/token`) aparece en la consola como recurso
+    // fallido; se tolera solo esa, y una vez. Ningún otro error.
+    const tolerated = (error: { text: string; url: string }) =>
+      /status of 400/.test(error.text) && error.url.includes("/auth/v1/token");
+    expect(errors.filter(tolerated)).toHaveLength(1);
+    expect(errors.filter((error) => !tolerated(error))).toEqual([]);
   });
 });

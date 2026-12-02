@@ -54,27 +54,37 @@ export function Modal({
     returnFocusRef.current = returnFocus;
   });
 
+  /** Control que tenía el foco al abrir (adonde vuelve al cerrar, salvo `returnFocus`). */
+  const openerRef = useRef<HTMLElement | null>(null);
+
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (!dialog.open) dialog.showModal();
     const target = initialFocus?.current ?? focusableIn(dialog)[0] ?? dialog;
     target.focus();
     return () => {
       if (dialog.open) dialog.close();
-      const back = returnFocusRef.current?.() ?? (opener?.isConnected ? opener : null);
-      // En el fotograma siguiente: React puede estar retirando todavía el diálogo. Si se ha
-      // abierto otro (Entrar → Guardar), el foco se queda en el nuevo.
-      if (back) {
-        requestAnimationFrame(() => {
-          if (!document.querySelector("dialog[open]")) back.focus();
-        });
-      }
     };
     // Solo al abrir y cerrar: el foco inicial no se recalcula en cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Devolución del foco al cerrar, en la limpieza de un efecto pasivo: se ejecuta en cuanto
+  // termina el commit (de forma síncrona tras una pulsación o un clic), cuando el DOM ya refleja
+  // el cierre (por ejemplo, el botón Guardar vuelve a ser visible). No se aplaza a un
+  // `requestAnimationFrame`: con fotogramas lentos llegaba después de que el usuario hubiera
+  // movido el foco (G abría el hangar y el foco volvía al ☰). Si se ha abierto otra ventana en
+  // el mismo commit (Entrar → Guardar), el foco se queda en ella.
+  useEffect(
+    () => () => {
+      const opener = openerRef.current;
+      const back = returnFocusRef.current?.() ?? (opener?.isConnected ? opener : null);
+      if (back && !document.querySelector("dialog[open]")) back.focus();
+    },
+    [],
+  );
 
   const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
     if (event.key === "Escape") {
