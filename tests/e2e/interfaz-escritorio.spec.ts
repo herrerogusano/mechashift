@@ -74,8 +74,13 @@ test.describe("interfaz en escritorio", () => {
     await page.keyboard.press("M");
     await expect(soundButton(page)).toHaveAttribute("aria-pressed", "false");
 
-    // G queda reservada para el hangar: no hace nada.
+    // G abre el hangar (donde los demás atajos no actúan) y G vuelve al taller.
     await page.keyboard.press("g");
+    await expect(scene).toHaveAttribute("data-view", "hangar");
+    await page.keyboard.press("a");
+    await expect(scene).toHaveAttribute("data-finish", "metalico-pulido");
+    await page.keyboard.press("G");
+    await expect(scene).toHaveAttribute("data-view", "workshop");
     await expect(scene).toHaveAttribute("data-finish", "metalico-pulido");
 
     // Barra espaciadora: transforma y vuelve (con el foco fuera de los controles).

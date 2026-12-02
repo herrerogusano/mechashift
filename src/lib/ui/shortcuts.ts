@@ -1,13 +1,14 @@
 /**
  * Atajos de teclado de la pantalla principal: 1–4 (vehículo), A (siguiente
- * acabado), M (sonido) y barra espaciadora (transformar o volver). La G
- * (hangar) queda reservada para la tarea del hangar y aquí no hace nada.
+ * acabado), M (sonido), G (abrir o cerrar el hangar) y barra espaciadora
+ * (transformar o volver).
  */
 
 export type ShortcutAction =
   | { readonly kind: "vehicle"; readonly index: number }
   | { readonly kind: "next-finish" }
   | { readonly kind: "toggle-sound" }
+  | { readonly kind: "toggle-hangar" }
   | { readonly kind: "transform" };
 
 /** Teclas que muestra la interfaz junto a cada control. */
@@ -16,7 +17,6 @@ export const SHORTCUT_KEYS = {
   nextFinish: "A",
   sound: "M",
   transform: "Space",
-  /** Reservada para el hangar. */
   hangar: "G",
 } as const;
 
@@ -39,6 +39,7 @@ export function shortcutFor(input: KeyInput): ShortcutAction | null {
   const key = input.key.toLowerCase();
   if (key === "a") return { kind: "next-finish" };
   if (key === "m") return { kind: "toggle-sound" };
+  if (key === "g") return { kind: "toggle-hangar" };
   return null;
 }
 

@@ -1,0 +1,175 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { expect, test } from "@playwright/test";
+
+import { blockingViolations } from "./utils/a11y";
+import { collectBrowserErrors } from "./utils/console";
+import { finishRadio } from "./utils/finishes";
+import {
+  clickNav,
+  countVehicles,
+  e2eDataClient,
+  E2E_PREFIX,
+  hangar,
+  hangarCard,
+  MISSING_SESSION_VARS,
+  openHangarWithKey,
+  removeE2EVehicles,
+  SESSION_SKIP_MESSAGE,
+  signInThroughUI,
+  signOutThroughUI,
+} from "./utils/garage";
+import { openScene, STATE_TIMEOUT, waitForFinish } from "./utils/transform";
+import { openColorEditor, typeHex } from "./utils/ui";
+
+/**
+ * Hangar con sesión contra el proyecto real de Supabase (proyectos
+ * «escritorio» y «movil»): entrar, guardar un vehículo con nombre con
+ * acentos, recargar y verlo, cargarlo (vehículo, acabado y colores),
+ * transformar y ver el contador, borrarlo y salir. axe con vehículos en el
+ * hangar y en las ventanas de guardar y borrar.
+ *
+ * Solo con `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`,
+ * `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`; si falta alguna, se omite con un
+ * mensaje. Los vehículos creados llevan el prefijo `E2E ` y se borran al
+ * terminar: el hangar del usuario queda como estaba.
+ */
+const TEST_TIMEOUT = 240_000;
+
+if (MISSING_SESSION_VARS.length > 0) console.warn(`[e2e] ${SESSION_SKIP_MESSAGE}`);
+
+test.describe("hangar con sesión (proyecto real)", () => {
+  test.skip(MISSING_SESSION_VARS.length > 0, SESSION_SKIP_MESSAGE);
+  test.describe.configure({ timeout: TEST_TIMEOUT });
+
+  let data: SupabaseClient;
+  let countBefore = 0;
+
+  test.beforeEach(async () => {
+    data = await e2eDataClient();
+    await removeE2EVehicles(data);
+    countBefore = await countVehicles(data);
+  });
+
+  test.afterEach(async () => {
+    await removeE2EVehicles(data);
+    expect(await countVehicles(data), "el hangar del usuario de las E2E queda como estaba").toBe(countBefore);
+    await data.auth.signOut();
+  });
+
+  test("guardar, recargar y persistir, cargar, contar la transformación y borrar", async ({ page }, testInfo) => {
+    const errors = collectBrowserErrors(page);
+    const name = `${E2E_PREFIX}Ñandú ágil ${testInfo.project.name} ${Date.now().toString(36)}`;
+    expect([...name].length).toBeLessThanOrEqual(40);
+
+    let scene = await openScene(page, "/", { stableFrames: false });
+    await signInThroughUI(page, scene);
+
+    // Combinación: Cómic con dos colores propios (uno escrito en minúsculas).
+    await finishRadio(page, "comic").click();
+    await waitForFinish(scene, "comic");
+    await openColorEditor(page);
+    await typeHex(page, "Carrocería", "#12ab9f");
+    await typeHex(page, "Luces", "FFEE00");
+    await page.getByRole("button", { name: "Cerrar colores" }).click();
+    const colors = (await scene.getAttribute("data-colors")) ?? "";
+    expect(colors.split(",")[0]).toBe("#12AB9F");
+    expect(colors.split(",")[3]).toBe("#FFEE00");
+
+    // Guardar: nombre vacío rechazado; con acentos, guardado.
+    const saveButton = page.getByRole("button", { name: "Guardar en el hangar" });
+    await saveButton.click();
+    const saveDialog = page.getByTestId("save-dialog");
+    await expect(saveDialog).toBeVisible();
+    await expect(saveDialog).toHaveAccessibleName("Guardar en el hangar");
+    await expect(saveDialog).toContainText("Coche · Cómic");
+    await saveDialog.getByLabel("Nombre del vehículo").fill("   ");
+    await saveDialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(saveDialog.getByRole("alert")).toHaveText("Escribe un nombre para el vehículo.");
+    expect(await blockingViolations(page), "ventana Guardar con error").toEqual([]);
+    await saveDialog.getByLabel("Nombre del vehículo").fill(`  ${name}  `);
+    await saveDialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(saveDialog).toHaveCount(0);
+    await expect(page.getByTestId("notice")).toHaveText(`«${name}» guardado en el hangar.`);
+    await expect(scene).not.toHaveAttribute("data-garage-active", "");
+    await expect(saveButton).toBeFocused();
+
+    // Recargar: la sesión y el vehículo persisten; el taller vuelve a los valores por defecto.
+    await page.reload();
+    scene = await openScene(page, "/", { stableFrames: false });
+    await expect(scene).toHaveAttribute("data-garage", "signed-in");
+    await expect(scene).toHaveAttribute("data-finish", "low-poly-plano");
+    await openHangarWithKey(page);
+    const card = hangarCard(page, name);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Coche · Cómic");
+    await expect(card).toContainText("Transformado 0 veces");
+    await expect(card).toContainText("Colores: carrocería #12AB9F");
+    const count = await countVehicles(data);
+    await expect(page.getByTestId("hangar-count")).toContainText(`${count} de 20 huecos ocupados`);
+    await expect(hangar(page).getByRole("listitem")).toHaveCount(20);
+    expect(await blockingViolations(page), "hangar con vehículos").toEqual([]);
+
+    // Cargar: vehículo, acabado y colores guardados (los colores prevalecen sobre los del acabado).
+    await card.getByRole("button", { name: `Cargar ${name}` }).click();
+    await expect(scene).toHaveAttribute("data-view", "workshop");
+    await expect(scene).toHaveAttribute("data-vehicle", "car");
+    await waitForFinish(scene, "comic");
+    await expect(scene).toHaveAttribute("data-colors", colors);
+    await expect(page.getByTestId("notice")).toHaveText(`«${name}» cargado en el taller.`);
+    await expect(page.getByRole("button", { name: "Transformar" })).toBeFocused();
+
+    // Transformar: al llegar a robot, el contador del vehículo sube a 1 (en la base de datos y en la tarjeta).
+    await page.getByRole("button", { name: "Transformar" }).click();
+    await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+    await expect
+      .poll(async () => {
+        const { data: row } = await data.from("garage_vehicles").select("transform_count").eq("name", name).single();
+        return row?.transform_count;
+      })
+      .toBe(1);
+    await page.getByRole("button", { name: "Volver" }).click();
+    await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
+    await clickNav(page, "Hangar");
+    await expect(hangarCard(page, name)).toContainText("Transformado 1 vez");
+    await expect(hangarCard(page, name)).toContainText("En el taller");
+
+    // Borrar: confirmación accesible; Cancelar devuelve el foco y no borra.
+    const deleteButton = hangarCard(page, name).getByRole("button", { name: `Borrar ${name}` });
+    await deleteButton.click();
+    const confirm = page.getByRole("alertdialog", { name: `¿Borrar «${name}»?` });
+    await expect(confirm).toBeVisible();
+    await expect(confirm.getByRole("button", { name: "Cancelar" })).toBeFocused();
+    expect(await blockingViolations(page), "confirmación de borrado").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(confirm).toHaveCount(0);
+    await expect(deleteButton).toBeFocused();
+    await expect(hangarCard(page, name)).toBeVisible();
+
+    await deleteButton.click();
+    await confirm.getByRole("button", { name: "Borrar" }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(hangarCard(page, name)).toHaveCount(0);
+    await expect(page.getByTestId("notice")).toHaveText(`«${name}» borrado del hangar.`);
+    await expect(page.getByRole("heading", { level: 2, name: "Hangar" })).toBeFocused();
+    await expect(page.getByTestId("hangar-count")).toContainText(`${count - 1} de 20 huecos ocupados`);
+    expect(await countVehicles(data)).toBe(countBefore);
+
+    await signOutThroughUI(page, scene);
+    await expect(hangar(page)).toContainText("Entra para guardar");
+    expect(errors).toEqual([]);
+  });
+
+  test("credenciales incorrectas: mensaje en español y sin sesión", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await openScene(page, "/", { stableFrames: false });
+    await clickNav(page, "Entrar");
+    const dialog = page.getByTestId("auth-dialog");
+    await dialog.getByLabel("Correo electrónico").fill(process.env.E2E_USER_EMAIL ?? "");
+    await dialog.getByLabel("Contraseña").fill("contraseña-equivocada-Ñ1");
+    await dialog.getByRole("button", { name: "Entrar", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText("Correo o contraseña incorrectos.");
+    await expect(scene).toHaveAttribute("data-garage", "signed-out");
+    // La respuesta 400 de Supabase Auth aparece en la consola como recurso fallido; ningún otro error.
+    expect(errors.filter((error) => !/status of 400/.test(error))).toEqual([]);
+  });
+});

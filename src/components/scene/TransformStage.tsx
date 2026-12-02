@@ -17,6 +17,10 @@ import { FINISH_CUES, reducedMotionCues, revertCues, transformCues } from "@/lib
 import { SoundEngine } from "@/lib/audio/engine";
 import { getFinish, nextFinishId, parseFinishId, type FinishId } from "@/lib/finishes";
 import type { ColorZone, ZoneColors } from "@/lib/finishes/types";
+import type { AuthMode, Credentials } from "@/lib/garage/auth";
+import type { GarageUser } from "@/lib/garage/backend";
+import type { GarageVehicle } from "@/lib/garage/schema";
+import type { Combination } from "@/lib/garage/slots";
 import { EPIC_RHYTHM } from "@/lib/rhythm/epic";
 import { initialCamera } from "@/lib/scene/framing";
 import { qualityLevel, renderPixelRatio, type DisplayInfo, type QualityLevel } from "@/lib/scene/quality";
@@ -24,10 +28,23 @@ import { isMoving, type TransformState } from "@/lib/transform/state";
 import { serializeZoneColors, withZoneColor } from "@/lib/ui/colors";
 import { accentTextOnGlass, readableTextOn } from "@/lib/ui/contrast";
 import { blockingSelectorFor, shortcutFor, SHORTCUT_KEYS } from "@/lib/ui/shortcuts";
-import { DEFAULT_VEHICLE_ID, isVehicleAvailable, rigFor, vehicleAt, type VehicleId } from "@/lib/vehicles";
+import {
+  DEFAULT_VEHICLE_ID,
+  isVehicleAvailable,
+  rigFor,
+  vehicleAt,
+  VEHICLE_NAMES,
+  type VehicleId,
+} from "@/lib/vehicles";
 import type { WebGLStatus } from "@/lib/webgl";
 
+import { AuthDialog } from "../garage/AuthDialog";
+import { ConfirmDeleteDialog } from "../garage/ConfirmDeleteDialog";
+import { HangarView } from "../garage/HangarView";
+import { SaveDialog } from "../garage/SaveDialog";
+import { useGarage } from "../garage/use-garage";
 import { ColorControls } from "../ui/ColorControls";
+import { HeaderNav, type AppView } from "../ui/HeaderNav";
 import { SoundToggle } from "../ui/SoundToggle";
 import { Telemetry } from "../ui/Telemetry";
 import { VehicleSelector } from "../ui/VehicleSelector";
@@ -73,6 +90,21 @@ function currentDisplay(): DisplayInfo {
   };
 }
 
+/** Tiempo que se muestra un aviso (guardado, cargado, borrado, sesión). */
+const NOTICE_DURATION_MS = 5000;
+
+/** Diálogo abierto sobre la pantalla (como mucho uno). */
+type OpenDialog =
+  | { readonly kind: "auth"; readonly reason: "menu" | "save" }
+  | { readonly kind: "save" }
+  | { readonly kind: "delete"; readonly entry: GarageVehicle }
+  | null;
+
+/** `true` si hay una ventana modal abierta (los atajos no actúan detrás de ella). */
+function modalOpen(): boolean {
+  return document.querySelector("dialog[open]") !== null;
+}
+
 /** Colores elegidos por el usuario para un acabado; al cambiar de acabado se vuelve a los suyos. */
 interface CustomColors {
   readonly finishId: FinishId;
@@ -89,6 +121,9 @@ interface CustomColors {
  * - `data-transform-state` (`vehicle | transforming | robot | reverting`),
  * - `data-vehicle`, `data-finish` y `data-colors` (los cuatro hexadecimales
  *   `#RRGGBB` de carrocería, detalles, acento y luces, separados por comas),
+ * - `data-view` (`workshop | hangar`), `data-garage` (estado de la sesión del
+ *   hangar: `unavailable | loading | signed-out | signed-in`) y
+ *   `data-garage-active` (id del vehículo del hangar cargado, o vacío),
  * - `data-webgl` (`pending | ready | unsupported`), `data-finish-ready`
  *   (`true` cuando la GPU ha terminado el primer fotograma del acabado activo)
  *   y `data-quality`,
@@ -127,6 +162,26 @@ export function TransformStage() {
   useEffect(() => () => sound.dispose(), [sound]);
 
   const [transformCount, setTransformCount] = useState(0);
+
+  const { store: garage, state: garageState } = useGarage();
+  const [view, setView] = useState<AppView>("workshop");
+  const [dialog, setDialog] = useState<OpenDialog>(null);
+  const [notice, setNotice] = useState({ id: 0, text: "" });
+  const goRef = useRef<HTMLButtonElement>(null);
+  const hangarHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  // Combinación del taller, para el contador del vehículo activo al completar una transformación.
+  const combinationRef = useRef<Combination>({ vehicle: vehicleId, finish: finishId, colors });
+  useEffect(() => {
+    combinationRef.current = { vehicle: vehicleId, finish: finishId, colors };
+  });
+
+  const announce = useCallback((text: string) => setNotice((current) => ({ id: current.id + 1, text })), []);
+  useEffect(() => {
+    if (!notice.text) return;
+    const timer = window.setTimeout(() => setNotice((current) => ({ ...current, text: "" })), NOTICE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   // `data-webgl="ready"` cuando la GPU ha completado el primer fotograma (ver `gpu-ready.ts`);
   // `data-finish-ready` cuando lo ha completado con el acabado activo.
@@ -196,7 +251,10 @@ export function TransformStage() {
           if (fadeRef.current) fadeRef.current.style.opacity = String(opacity);
         },
         complete(target) {
-          if (target === 1) setTransformCount((count) => count + 1);
+          if (target === 1) {
+            setTransformCount((count) => count + 1);
+            void garage.recordTransform(combinationRef.current);
+          }
           const flash = flashRef.current;
           if (target !== 1 || controller.reducedMotion || !flash) return;
           gsap.fromTo(
@@ -206,16 +264,89 @@ export function TransformStage() {
           );
         },
       }),
-    [controller, sound, rig],
+    [controller, sound, rig, garage],
   );
 
-  // Atajos: 1–4 (vehículo), A (siguiente acabado), M (sonido) y barra espaciadora.
+  // Vista del hangar: el foco va al título al entrar y al botón Transformar al volver al taller.
+  const previousView = useRef<AppView>(view);
+  useEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    if (view === "hangar") hangarHeadingRef.current?.focus();
+    else if (!modalOpen()) goRef.current?.focus();
+  }, [view]);
+
+  const toggleHangar = useCallback(() => setView((current) => (current === "hangar" ? "workshop" : "hangar")), []);
+
+  const openSave = useCallback(() => {
+    if (garageState.status === "signed-in") setDialog({ kind: "save" });
+    else setDialog({ kind: "auth", reason: "save" });
+  }, [garageState.status]);
+
+  const authenticate = useCallback(
+    (mode: AuthMode, credentials: Credentials) => garage.authenticate(mode, credentials),
+    [garage],
+  );
+
+  const onAuthenticated = useCallback(
+    (user: GarageUser, mode: AuthMode) => {
+      setDialog((current) => (current?.kind === "auth" && current.reason === "save" ? { kind: "save" } : null));
+      announce(mode === "sign-up" ? `Cuenta creada. Has entrado como ${user.email}.` : `Has entrado como ${user.email}.`);
+    },
+    [announce],
+  );
+
+  const signOut = useCallback(async () => {
+    await garage.signOut();
+    announce("Has salido de tu cuenta.");
+  }, [garage, announce]);
+
+  const saveCurrent = useCallback(
+    (name: string) => garage.save({ name, vehicle: vehicleId, finish: finishId, colors }),
+    [garage, vehicleId, finishId, colors],
+  );
+
+  const loadEntry = useCallback(
+    (entry: GarageVehicle) => {
+      if (isMoving(controller.getState())) return;
+      if (!isVehicleAvailable(entry.vehicle)) {
+        announce(`${VEHICLE_NAMES[entry.vehicle]}: todavía no está disponible en el taller.`);
+        return;
+      }
+      // Primero el acabado y después sus colores: los guardados prevalecen sobre los del acabado.
+      setVehicleId(entry.vehicle);
+      setChosenFinishId(entry.finish);
+      setCustomColors({ finishId: entry.finish, colors: entry.colors });
+      garage.setActive(entry.id);
+      setView("workshop");
+      announce(`«${entry.name}» cargado en el taller.`);
+    },
+    [controller, garage, announce],
+  );
+
+  const confirmDelete = useCallback(
+    async (entry: GarageVehicle): Promise<string | null> => {
+      const result = await garage.remove(entry.id);
+      if (!result.ok) return result.message;
+      setDialog(null);
+      announce(`«${entry.name}» borrado del hangar.`);
+      return null;
+    },
+    [garage, announce],
+  );
+
+  // Atajos: 1–4 (vehículo), A (siguiente acabado), M (sonido), G (hangar) y barra espaciadora.
+  // Detrás de una ventana modal no actúa ninguno; en el hangar, solo G.
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     const action = shortcutFor(event);
-    if (!action || closestMatch(event.target, blockingSelectorFor(action))) return;
+    if (!action || modalOpen() || closestMatch(event.target, blockingSelectorFor(action))) return;
+    if (view === "hangar" && action.kind !== "toggle-hangar") return;
     event.preventDefault();
     if (event.repeat) return;
     switch (action.kind) {
+      case "toggle-hangar":
+        toggleHangar();
+        return;
       case "transform":
         controller.toggle();
         return;
@@ -303,11 +434,15 @@ export function TransformStage() {
       data-colors={serializeZoneColors(colors)}
       data-sound={soundOn ? "on" : "off"}
       data-quality={quality}
+      data-view={view}
+      data-dialog={dialog?.kind}
+      data-garage={garageState.status}
+      data-garage-active={garageState.activeId ?? ""}
       className="hud-stage fixed inset-0 h-dvh w-full select-none overflow-hidden"
       style={accentStyle}
     >
       <FinishBackOverlay overlays={finish.overlays} state={state} reducedMotion={reducedMotion} />
-      <div ref={fadeRef} className="absolute inset-0">
+      <div ref={fadeRef} className="hud-canvas absolute inset-0">
         {webglSupport === true ? (
           <Canvas
             shadows="percentage"
@@ -365,9 +500,32 @@ export function TransformStage() {
         <h1 className="hud-glass hud-logo">
           Mecha<b>Shift</b>
         </h1>
+        {controlsVisible ? (
+          <HeaderNav
+            view={view}
+            signedIn={garageState.status === "signed-in"}
+            authOpen={dialog?.kind === "auth"}
+            email={garageState.user?.email ?? null}
+            onView={setView}
+            onSignIn={() => setDialog({ kind: "auth", reason: "menu" })}
+            onSignOut={() => void signOut()}
+          />
+        ) : null}
       </header>
 
-      {controlsVisible ? (
+      {controlsVisible && view === "hangar" ? (
+        <HangarView
+          state={garageState}
+          headingRef={hangarHeadingRef}
+          loadDisabled={locked}
+          onLoad={loadEntry}
+          onDelete={(entry) => setDialog({ kind: "delete", entry })}
+          onSignIn={() => setDialog({ kind: "auth", reason: "menu" })}
+          onRetry={() => void garage.reload()}
+        />
+      ) : null}
+
+      {controlsVisible && view === "workshop" ? (
         <>
           <Telemetry
             state={state}
@@ -385,6 +543,7 @@ export function TransformStage() {
               <span className="hud-sep" aria-hidden="true" />
               <ColorControls colors={colors} onZoneChange={changeZone} onPalette={applyPalette} />
               <button
+                ref={goRef}
                 type="button"
                 className="hud-go"
                 aria-keyshortcuts={SHORTCUT_KEYS.transform}
@@ -392,10 +551,55 @@ export function TransformStage() {
               >
                 {BUTTON_LABEL[state]}
               </button>
+              <button type="button" className="hud-save" aria-label="Guardar en el hangar" onClick={openSave}>
+                <span aria-hidden="true">＋</span>
+                <small aria-hidden="true">Guardar</small>
+              </button>
             </div>
           </div>
           <p className="hud-hint">Arrastra para girar · rueda para acercar</p>
         </>
+      ) : null}
+
+      <div
+        className={`hud-toast${notice.text ? " is-visible" : ""}`}
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="notice"
+      >
+        {notice.text}
+      </div>
+
+      {dialog?.kind === "auth" ? (
+        <AuthDialog
+          available={garageState.status !== "unavailable"}
+          reason={dialog.reason}
+          onAuthenticate={authenticate}
+          onSuccess={onAuthenticated}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === "save" ? (
+        <SaveDialog
+          summary={`${VEHICLE_NAMES[vehicleId]} · ${finish.shortName}`}
+          colors={colors}
+          onSave={saveCurrent}
+          onSaved={(name) => {
+            setDialog(null);
+            announce(`«${name}» guardado en el hangar.`);
+          }}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog?.kind === "delete" ? (
+        <ConfirmDeleteDialog
+          name={dialog.entry.name}
+          onConfirm={() => confirmDelete(dialog.entry)}
+          onClose={() => setDialog(null)}
+          returnFocus={() =>
+            document.querySelector<HTMLElement>(`[data-delete-id="${dialog.entry.id}"]`) ?? hangarHeadingRef.current
+          }
+        />
       ) : null}
 
       {debug ? <DebugPanel sliderRef={sliderRef} outputRef={outputRef} gpuRef={gpuRef} onSeek={handleSeek} /> : null}
