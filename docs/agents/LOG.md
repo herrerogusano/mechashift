@@ -12,3 +12,4 @@
 | 2026-12-02 | 04 · Supabase y hangar | 1 | FAIL | [04-r1](reviews/04-r1.md) |
 | 2026-12-02 | 04 · Supabase y hangar | 2 | PASS | [04-r2](reviews/04-r2.md) |
 | 2026-12-02 | 05a · moto | 1 | FAIL | [05a-r1](reviews/05a-r1.md) |
+| 2026-12-02 | 05a · moto | 2 | PASS | [05a-r2](reviews/05a-r2.md) |
