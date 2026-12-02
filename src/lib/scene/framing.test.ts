@@ -33,6 +33,15 @@ describe("encuadre normal", () => {
     expect(az1).toBeCloseTo(az0, 12);
   });
 
+  it("el giro del encuadre es el del acabado (por defecto, el del núcleo común)", () => {
+    const start = initialCamera();
+    const azimuth = (pose: { position: readonly number[] }) => Math.atan2(pose.position[0] ?? 0, pose.position[2] ?? 0);
+    const az0 = azimuth(start);
+    expect(azimuth(framingStep(start, 1, false)) - az0).toBeCloseTo(FRAMING.sweep, 12);
+    expect(azimuth(framingStep(start, 1, false, 0.5)) - az0).toBeCloseTo(0.5, 12);
+    expect(azimuth(framingStep(start, 1, true, 0.5)) - az0).toBeCloseTo(0, 12);
+  });
+
   it("abre el campo de visión en pantallas verticales", () => {
     expect(fieldOfView(30, 16 / 9)).toBe(30);
     expect(fieldOfView(30, 412 / 915)).toBeCloseTo(43.5, 12);

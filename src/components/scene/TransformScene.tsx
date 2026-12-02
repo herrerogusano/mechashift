@@ -1,13 +1,15 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { Group, PointLight } from "three";
 
-import type { Finish, ZoneColors } from "@/lib/finishes/types";
+import type { Finish, FinishId, ZoneColors } from "@/lib/finishes/types";
 import type { Rig } from "@/lib/rigs/types";
+import type { QualityLevel } from "@/lib/scene/quality";
 
 import { FinishLights } from "./FinishLights";
+import { FinishRuntime } from "./finish-runtime";
 import { GpuReadyProbe } from "./gpu-ready";
 import { RigModel } from "./RigModel";
 import { SceneDirector } from "./scene-director";
@@ -21,22 +23,34 @@ const EYE_LIGHT_DECAY = 2;
  * (necesario para la sacudida de cámara y el postproceso de los acabados).
  */
 const RENDER_PRIORITY = 1;
+/** Cada cuántos fotogramas se informa de la memoria de GPU en diagnóstico. */
+const GPU_INFO_EVERY_FRAMES = 5;
+
+/** Recursos de GPU vivos según `renderer.info` (diagnóstico). */
+export interface GpuInfo {
+  readonly geometries: number;
+  readonly textures: number;
+  readonly programs: number;
+}
 
 interface TransformSceneProps {
   readonly controller: TransformController;
   readonly finish: Finish;
   readonly colors: ZoneColors;
   readonly rig: Rig;
-  /** Diagnóstico: ejes de las piezas, sin giro automático ni balanceo. */
+  readonly quality: QualityLevel;
+  /** Diagnóstico: ejes de las piezas, sin giro automático, balanceo ni animación del entorno. */
   readonly debug: boolean;
   readonly reducedMotion: boolean;
   /**
-   * Se llama una vez, cuando la GPU ha terminado el primer fotograma (incluida
-   * la compilación inicial de shaders), no solo cuando se ha encolado.
+   * Se llama cuando la GPU ha terminado el primer fotograma de un acabado
+   * (incluida la compilación de sus shaders), no solo cuando se ha encolado.
    */
-  readonly onReady: () => void;
+  readonly onReady: (finishId: FinishId) => void;
   /** Se llama en cada fotograma con el progreso dibujado. */
   readonly onProgressFrame?: (progress: number) => void;
+  /** Diagnóstico: recursos de GPU vivos, cada pocos fotogramas. */
+  readonly onGpuInfo?: (info: GpuInfo) => void;
 }
 
 /**
@@ -48,23 +62,32 @@ export function TransformScene({
   finish,
   colors,
   rig,
+  quality,
   debug,
   reducedMotion,
   onReady,
   onProgressFrame,
+  onGpuInfo,
 }: TransformSceneProps) {
   const get = useThree((s) => s.get);
   const width = useThree((s) => s.size.width);
   const height = useThree((s) => s.size.height);
 
-  const director = useMemo(
-    () => new SceneDirector(controller, { finish, colors, rig }),
-    [controller, finish, colors, rig],
-  );
+  const director = useMemo(() => new SceneDirector(controller), [controller]);
   useEffect(() => () => director.dispose(), [director]);
   useEffect(() => director.setFlags({ debug, reducedMotion }), [director, debug, reducedMotion]);
   useEffect(() => director.mount(get()), [director, get]);
-  useEffect(() => director.setSize(width, height), [director, width, height]);
+
+  // Recursos del acabado: se crean al elegirlo y se liberan al cambiarlo.
+  const runtime = useMemo(() => new FinishRuntime(finish, colors, rig), [finish, colors, rig]);
+  useEffect(() => {
+    const detach = director.attach(runtime, get(), quality);
+    return () => {
+      detach();
+      runtime.dispose();
+    };
+  }, [director, runtime, get, quality]);
+  useEffect(() => director.setSize(get().gl, width, height), [director, get, width, height]);
 
   const setRigGroup = useCallback((group: Group | null) => director.setRigGroup(group), [director]);
   const setHeadLight = useCallback((light: PointLight | null) => director.setHeadLight(light), [director]);
@@ -73,34 +96,35 @@ export function TransformScene({
     [director],
   );
 
-  const gpuReady = useMemo(() => new GpuReadyProbe(), []);
-  useEffect(() => () => gpuReady.dispose(get().gl.getContext()), [gpuReady, get]);
+  // Una sonda por acabado: cada uno compila sus shaders la primera vez que se dibuja.
+  const gpuReady = useMemo(() => ({ probe: new GpuReadyProbe(), finishId: finish.id }), [finish.id]);
+  useEffect(() => () => gpuReady.probe.dispose(get().gl.getContext()), [gpuReady, get]);
+  const frameCount = useRef(0);
   useFrame((state, delta) => {
     const progress = director.frame(state, delta, state.clock.elapsedTime);
-    if (gpuReady.afterRender(state.gl.getContext())) onReady();
+    if (gpuReady.probe.afterRender(state.gl.getContext())) onReady(gpuReady.finishId);
     onProgressFrame?.(progress);
+    frameCount.current += 1;
+    if (onGpuInfo && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
+      const { memory, programs } = state.gl.info;
+      onGpuInfo({ geometries: memory.geometries, textures: memory.textures, programs: programs?.length ?? 0 });
+    }
   }, RENDER_PRIORITY);
 
   return (
     <>
-      <FinishLights lights={finish.lights} />
+      <FinishLights finishId={finish.id} lights={finish.lights} quality={quality} />
       <group ref={setRigGroup} name="rig">
-        <RigModel
-          rig={director.rig}
-          materials={director.materials}
-          geometries={director.geometries}
-          showAxes={debug}
-          registerPart={registerPart}
-        />
+        <RigModel runtime={runtime} showAxes={debug} registerPart={registerPart} />
       </group>
       <pointLight
         ref={setHeadLight}
-        color={director.eyeColor}
+        color={runtime.eyeColor}
         intensity={0}
         distance={EYE_LIGHT_DISTANCE}
         decay={EYE_LIGHT_DECAY}
       />
-      <points geometry={director.sparkGeometry} material={director.sparkMaterial} frustumCulled={false} />
+      <points geometry={director.sparkGeometry} material={runtime.sparkMaterial} frustumCulled={false} />
     </>
   );
 }

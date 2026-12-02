@@ -1,0 +1,248 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+import { blockingViolations } from "./utils/a11y";
+import { captureCanvas, waitForAnimationFrames } from "./utils/canvas";
+import { collectBrowserErrors } from "./utils/console";
+import { FINISHES, finishSelect, nextFinish, readGpuMemory, type FinishId } from "./utils/finishes";
+import { diffRatio, nonUniformRatio, type RgbaImage } from "./utils/pixels";
+import {
+  captureWhenSettled,
+  openScene,
+  readStateTransitions,
+  recordStateTransitions,
+  SLOW_SETTLE_TIMEOUT,
+  statesOnly,
+  STATE_TIMEOUT,
+  waitForFinish,
+} from "./utils/transform";
+
+/**
+ * Pruebas de los siete acabados (proyecto «escritorio»).
+ *
+ * Los acabados con postproceso o materiales físicos dibujan pocos fotogramas
+ * por segundo con WebGL por software (medido en Windows: 4–16 fps a 1280 × 720),
+ * así que estas pruebas tienen un tiempo máximo propio. Ninguna mide
+ * duraciones: no esperan a un bucle sin parones al abrir (las capturas quietas
+ * ya esperan a que la imagen deje de cambiar).
+ */
+const FINISH_TEST_TIMEOUT = 240_000;
+/** Proporción mínima de píxeles distintos del primero: el lienzo tiene contenido. */
+const MIN_NON_UNIFORM_RATIO = 0.05;
+/** Proporción mínima de píxeles que cambian entre vehículo y robot. */
+const MIN_STATE_DIFF_RATIO = 0.05;
+/** Proporción mínima de cambio entre dos capturas durante la animación. */
+const MIN_ANIMATION_DIFF_RATIO = 0.01;
+/** Fotogramas entre las dos capturas tomadas durante la transformación. */
+const FRAMES_BETWEEN_ANIMATION_CAPTURES = 3;
+/** Fotogramas que se dejan pasar tras fijar el deslizador antes de capturar. */
+const FRAMES_AFTER_SEEK = 3;
+/**
+ * Proporción máxima de cambio entre dos capturas de la misma pose con la misma
+ * cámara, una de ellas tras pasar por otra pose. Si el lienzo no se borra entre
+ * fotogramas (contorno del cómic sin `autoClear`), la segunda arrastra restos de
+ * la pose intermedia y la supera.
+ */
+const MAX_REDRAW_DIFF_RATIO = 0.01;
+/** Proporción mínima de píxeles que cambian al cambiar de acabado con el coche en reposo. */
+const MIN_FINISH_DIFF_RATIO = 0.2;
+/** Vueltas completas a los siete acabados en la prueba de fugas de memoria. */
+const MEMORY_CYCLES = 2;
+
+const PROGRESS_SLIDER = { name: "Progreso de la transformación" } as const;
+
+function annotate(type: string, value: number): void {
+  test.info().annotations.push({ type, description: value.toFixed(4) });
+}
+
+function open(page: Page, path: string): Promise<Locator> {
+  return openScene(page, path, { stableFrames: false });
+}
+
+async function seek(page: Page, scene: Locator, progress: "0" | "1"): Promise<RgbaImage> {
+  await page.getByRole("slider", PROGRESS_SLIDER).fill(progress);
+  await expect(scene).toHaveAttribute("data-transform-state", progress === "1" ? "robot" : "vehicle");
+  await waitForAnimationFrames(page, FRAMES_AFTER_SEEK);
+  return settled(page, scene);
+}
+
+/** Captura con la imagen quieta, con margen para los acabados pesados. */
+function settled(page: Page, scene: Locator): Promise<RgbaImage> {
+  return captureWhenSettled(page, scene, SLOW_SETTLE_TIMEOUT);
+}
+
+async function fullCycle(page: Page, scene: Locator): Promise<void> {
+  await expect(scene).toHaveAttribute("data-transform-state", "vehicle");
+  await recordStateTransitions(scene);
+  await page.getByRole("button", { name: "Transformar" }).click();
+  await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+  await page.getByRole("button", { name: "Volver" }).click();
+  await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
+  expect(statesOnly(await readStateTransitions(page))).toEqual(["transforming", "robot", "reverting", "vehicle"]);
+}
+
+test.describe("acabados", () => {
+  test.describe.configure({ timeout: FINISH_TEST_TIMEOUT });
+
+  for (const finish of FINISHES) {
+    test(`${finish.name}: con ?finish=${finish.id} transforma y vuelve sin errores`, async ({ page }) => {
+      const errors = collectBrowserErrors(page);
+      const scene = await open(page, `/?finish=${finish.id}`);
+      await expect(scene).toHaveAttribute("data-finish", finish.id);
+      await expect(finishSelect(page)).toHaveValue(finish.id);
+      await fullCycle(page, scene);
+      expect(errors).toEqual([]);
+    });
+
+    test(`${finish.name}: vehículo y robot se ven distintos, la animación es real y el lienzo se redibuja limpio`, async ({
+      page,
+    }) => {
+      const errors = collectBrowserErrors(page);
+      const scene = await open(page, `/?finish=${finish.id}&debug=1`);
+
+      const vehicle = await settled(page, scene);
+      annotate("vehículo: nonUniformRatio", nonUniformRatio(vehicle));
+      expect(nonUniformRatio(vehicle)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
+
+      await page.getByRole("button", { name: "Transformar" }).click();
+      await expect(scene).toHaveAttribute("data-transform-state", "transforming");
+      const during1 = await captureCanvas(scene);
+      await waitForAnimationFrames(page, FRAMES_BETWEEN_ANIMATION_CAPTURES);
+      const during2 = await captureCanvas(scene);
+      await expect(scene).toHaveAttribute("data-transform-state", "transforming");
+      annotate("durante la transformación: diffRatio", diffRatio(during1, during2));
+      expect(diffRatio(during1, during2)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
+
+      await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+      const robot = await settled(page, scene);
+      annotate("robot: nonUniformRatio", nonUniformRatio(robot));
+      annotate("vehículo frente a robot: diffRatio", diffRatio(vehicle, robot));
+      expect(nonUniformRatio(robot)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
+      expect(diffRatio(vehicle, robot)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
+
+      // Misma cámara (encuadre fijo del diagnóstico): robot, vehículo y otra vez robot.
+      const robotFirst = await seek(page, scene, "1");
+      const vehicleSameCamera = await seek(page, scene, "0");
+      const robotAgain = await seek(page, scene, "1");
+      annotate("misma cámara, vehículo frente a robot: diffRatio", diffRatio(vehicleSameCamera, robotFirst));
+      annotate("robot redibujado tras pasar por vehículo: diffRatio", diffRatio(robotFirst, robotAgain));
+      expect(diffRatio(vehicleSameCamera, robotFirst)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
+      expect(diffRatio(robotFirst, robotAgain)).toBeLessThan(MAX_REDRAW_DIFF_RATIO);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("dos acabados distintos se ven distintos con el coche en reposo (cada cambio con la tecla A)", async ({
+    page,
+  }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await open(page, "/?debug=1");
+    let current: FinishId = "low-poly-plano";
+    let previous = await settled(page, scene);
+    for (let i = 0; i < FINISHES.length - 1; i += 1) {
+      const next = nextFinish(current);
+      await page.keyboard.press("a");
+      await waitForFinish(scene, next);
+      const capture = await settled(page, scene);
+      const change = diffRatio(previous, capture);
+      annotate(`${current} frente a ${next}: diffRatio`, change);
+      expect(change, `${current} → ${next}`).toBeGreaterThan(MIN_FINISH_DIFF_RATIO);
+      previous = capture;
+      current = next;
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("el selector y la tecla A cambian el acabado en vivo como vehículo y como robot", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await open(page, "/");
+    const select = finishSelect(page);
+    await expect(select).toHaveValue("low-poly-plano");
+    await expect(select).toHaveAccessibleName("Acabado");
+
+    // Vehículo: selector y tecla A (fuera del selector, que usa las letras para elegir opción).
+    await select.selectOption({ label: "Metálico pulido" });
+    await waitForFinish(scene, "metalico-pulido");
+    await select.blur();
+    await page.keyboard.press("a");
+    await waitForFinish(scene, "comic");
+    await expect(select).toHaveValue("comic");
+
+    // Mientras se transforma, el acabado no cambia: el selector se bloquea y la tecla A no hace nada.
+    await page.getByRole("button", { name: "Transformar" }).click();
+    await expect(scene).toHaveAttribute("data-transform-state", "transforming");
+    await expect(select).toBeDisabled();
+    await page.keyboard.press("a");
+    await expect(scene).toHaveAttribute("data-finish", "comic");
+    await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+    await expect(scene).toHaveAttribute("data-finish", "comic");
+    await expect(select).toBeEnabled();
+
+    // Robot: selector y tecla A.
+    await select.selectOption({ label: "Neón sci-fi" });
+    await waitForFinish(scene, "neon");
+    await expect(scene).toHaveAttribute("data-transform-state", "robot");
+    await select.blur();
+    await page.keyboard.press("A");
+    await waitForFinish(scene, "juguete");
+    await expect(scene).toHaveAttribute("data-transform-state", "robot");
+
+    // La transformación sigue funcionando con el acabado nuevo.
+    await recordStateTransitions(scene);
+    await page.getByRole("button", { name: "Volver" }).click();
+    await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
+    await page.getByRole("button", { name: "Transformar" }).click();
+    await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+    expect(statesOnly(await readStateTransitions(page))).toEqual(["reverting", "vehicle", "transforming", "robot"]);
+    await expect(scene).toHaveAttribute("data-finish", "juguete");
+    expect(errors).toEqual([]);
+  });
+
+  test("axe sin violaciones serias ni críticas con cada uno de los siete acabados", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await open(page, "/");
+    const select = finishSelect(page);
+    await expect(select).toHaveAccessibleName("Acabado");
+    for (const finish of FINISHES) {
+      await select.selectOption(finish.id);
+      await waitForFinish(scene, finish.id);
+      await expect(select.locator("option:checked")).toHaveText(finish.name);
+      expect(await blockingViolations(page), finish.id).toEqual([]);
+    }
+    expect(errors).toEqual([]);
+  });
+
+  test("un id de acabado desconocido cae en el acabado por defecto sin errores", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await open(page, "/?finish=no-existe");
+    await expect(scene).toHaveAttribute("data-finish", "low-poly-plano");
+    await expect(finishSelect(page)).toHaveValue("low-poly-plano");
+    expect(errors).toEqual([]);
+  });
+
+  test("cambiar de acabado libera los recursos de GPU del anterior", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await open(page, "/?debug=1");
+    const baseline = await readGpuMemory(page);
+    test.info().annotations.push({ type: "memoria inicial (low-poly)", description: JSON.stringify(baseline) });
+    let current: FinishId = "low-poly-plano";
+    let firstLapPrograms: number | null = null;
+    for (let lap = 1; lap <= MEMORY_CYCLES; lap += 1) {
+      for (let i = 0; i < FINISHES.length; i += 1) {
+        current = nextFinish(current);
+        await page.keyboard.press("a");
+        await waitForFinish(scene, current);
+      }
+      expect(current).toBe("low-poly-plano");
+      const after = await readGpuMemory(page);
+      test.info().annotations.push({ type: `memoria tras la vuelta ${lap}`, description: JSON.stringify(after) });
+      // Geometrías y texturas vuelven exactamente a las del principio.
+      expect(after.geometries).toBe(baseline.geometries);
+      expect(after.textures).toBe(baseline.textures);
+      // three.js conserva en caché algunos programas internos (sombras, pasadas) tras la primera
+      // vuelta; lo que no puede pasar es que sigan creciendo en las siguientes.
+      firstLapPrograms ??= after.programs;
+      expect(after.programs).toBe(firstLapPrograms);
+    }
+    expect(errors).toEqual([]);
+  });
+});

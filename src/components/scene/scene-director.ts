@@ -9,41 +9,39 @@
  * 4. Chispas y entorno animado del acabado.
  * 5. Render (o postproceso del acabado) con la sacudida de cámara al encajar.
  *
+ * El director vive lo mismo que el lienzo (órbita, cámara, sacudida y
+ * chispas). El acabado se le acopla con `attach` y se desacopla al cambiarlo,
+ * sin perder la cámara ni el estado de la transformación.
+ *
  * Es una clase sin React para que la escena pueda mutar objetos de three.js
  * sin pelear con las reglas de inmutabilidad de los hooks.
  */
 
 import {
-  AdditiveBlending,
   BufferAttribute,
   BufferGeometry,
-  CanvasTexture,
-  Color,
-  MeshStandardMaterial,
-  NormalBlending,
   PerspectiveCamera,
-  PointsMaterial,
-  SRGBColorSpace,
+  PMREMGenerator,
   type Camera,
   type Group,
-  type Material,
+  type Object3D,
   type PointLight,
   type Scene,
   type WebGLRenderer,
+  type WebGLRenderTarget,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
-import { createSlotMaterials } from "@/lib/finishes";
-import type { Finish, FinishEnvironment, RenderPipeline, ZoneColors } from "@/lib/finishes/types";
+import type { FinishEnvironment, RenderPipeline } from "@/lib/finishes/types";
 import { parkMiller, smoothRange, type Vec3 } from "@/lib/math";
 import { createEpicCameraPath, decayShake, EPIC_RHYTHM, type OrbitPose } from "@/lib/rhythm/epic";
-import { applyKit } from "@/lib/rigs/kit";
 import { poseAt } from "@/lib/rigs/pose";
-import type { ColorSlot, Rig } from "@/lib/rigs/types";
 import { fieldOfView, framingFactor, framingStep, initialCamera, ORBIT_LIMITS } from "@/lib/scene/framing";
+import type { QualityLevel } from "@/lib/scene/quality";
 import { SparkSystem } from "@/lib/scene/sparks";
-import { GeometryCache } from "@/lib/three/geometry";
 
+import type { FinishRuntime } from "./finish-runtime";
 import type { TransformController } from "./transform-controller";
 
 /** Paso máximo de simulación por fotograma, en segundos. */
@@ -62,16 +60,12 @@ const SPARKS_SEED = 1337;
 const SHAKE_SEED = 4242;
 /** Fracción de la sacudida de encaje que se usa al aterrizar como vehículo. */
 const LAND_SHAKE_FACTOR = 0.5;
-const SPARK_TEXTURE_SIZE = 64;
-
-export interface DirectorOptions {
-  readonly finish: Finish;
-  readonly colors: ZoneColors;
-  readonly rig: Rig;
-}
 
 export interface DirectorFlags {
-  /** Diagnóstico: sin giro automático ni balanceo, para poses estables. */
+  /**
+   * Diagnóstico: sin giro automático, sin balanceo y con el reloj del entorno
+   * parado, para que las capturas solo dependan de las poses y la cámara.
+   */
   readonly debug: boolean;
   readonly reducedMotion: boolean;
 }
@@ -82,46 +76,38 @@ export interface RenderContext {
   readonly camera: Camera;
 }
 
-function createSparkTexture(): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = SPARK_TEXTURE_SIZE;
-  canvas.height = SPARK_TEXTURE_SIZE;
-  const context = canvas.getContext("2d");
-  if (context) {
-    const half = SPARK_TEXTURE_SIZE / 2;
-    const gradient = context.createRadialGradient(half, half, 0, half, half, half);
-    gradient.addColorStop(0, "rgba(255,255,255,1)");
-    gradient.addColorStop(0.35, "rgba(255,255,255,.8)");
-    gradient.addColorStop(1, "rgba(255,255,255,0)");
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, SPARK_TEXTURE_SIZE, SPARK_TEXTURE_SIZE);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
 function toVec3(v: { x: number; y: number; z: number }): Vec3 {
   return [v.x, v.y, v.z];
 }
 
+/** Monta el mapa de entorno de un acabado. Devuelve la función que lo retira y libera. */
+function mountEnvironmentMap(runtime: FinishRuntime, gl: WebGLRenderer, scene: Scene): () => void {
+  const spec = runtime.finish.environmentMap;
+  if (!spec) return () => {};
+  const pmrem = new PMREMGenerator(gl);
+  const room = new RoomEnvironment();
+  const target: WebGLRenderTarget = pmrem.fromScene(room, spec.blur);
+  room.dispose();
+  pmrem.dispose();
+  scene.environment = target.texture;
+  scene.environmentIntensity = spec.intensity;
+  return () => {
+    if (scene.environment === target.texture) scene.environment = null;
+    scene.environmentIntensity = 1;
+    target.dispose();
+  };
+}
+
 export class SceneDirector {
-  readonly finish: Finish;
-  /** Rig con el kit decorativo del acabado aplicado. */
-  readonly rig: Rig;
-  readonly materials: Readonly<Record<ColorSlot, Material>>;
-  readonly geometries: GeometryCache;
-  readonly eyeColor: Color;
   readonly sparkGeometry: BufferGeometry;
-  readonly sparkMaterial: PointsMaterial;
 
   private readonly sparks = new SparkSystem(parkMiller(SPARKS_SEED));
   private readonly shakeRandom = parkMiller(SHAKE_SEED);
-  private readonly eyes: { readonly material: MeshStandardMaterial; readonly base: number } | null;
   private readonly parts = new Map<string, Group>();
   private rigGroup: Group | null = null;
   private headLight: PointLight | null = null;
   private controls: OrbitControls | null = null;
+  private runtime: FinishRuntime | null = null;
   private environment: FinishEnvironment | null = null;
   private pipeline: RenderPipeline | null = null;
   private cameraPath: ((p: number) => OrbitPose) | null = null;
@@ -129,34 +115,15 @@ export class SceneDirector {
   /** El diagnóstico ha fijado el encuadre de robot. */
   private scrubFramed = false;
   private shake = 0;
+  /** Reloj del entorno (se detiene en diagnóstico). */
+  private environmentClock = 0;
+  private size = { width: 0, height: 0 };
   private flags: DirectorFlags = { debug: false, reducedMotion: false };
+  private readonly partLookup = (id: string): Object3D | undefined => this.parts.get(id);
 
-  constructor(
-    private readonly controller: TransformController,
-    options: DirectorOptions,
-  ) {
-    this.finish = options.finish;
-    this.rig = applyKit(options.rig, options.finish.kits[options.rig.id] ?? []);
-    this.materials = createSlotMaterials(options.finish, options.colors);
-    this.geometries = new GeometryCache(options.finish.geometry);
-    this.eyeColor = new Color(options.colors.lights);
-    const eyesMaterial = this.materials.eyes;
-    this.eyes =
-      eyesMaterial instanceof MeshStandardMaterial
-        ? { material: eyesMaterial, base: eyesMaterial.emissiveIntensity }
-        : null;
+  constructor(private readonly controller: TransformController) {
     this.sparkGeometry = new BufferGeometry();
     this.sparkGeometry.setAttribute("position", new BufferAttribute(this.sparks.positions, 3));
-    const sparkStyle = options.finish.effects.sparks;
-    this.sparkMaterial = new PointsMaterial({
-      size: sparkStyle.size,
-      map: createSparkTexture(),
-      color: new Color(sparkStyle.color),
-      transparent: true,
-      depthWrite: false,
-      blending: sparkStyle.blending === "additive" ? AdditiveBlending : NormalBlending,
-      toneMapped: false,
-    });
     this.prevFraming = framingFactor(controller.progress);
   }
 
@@ -179,17 +146,10 @@ export class SceneDirector {
   }
 
   /**
-   * Monta entorno, órbita, postproceso y sucesos de la línea de tiempo.
-   * Devuelve la función que los desmonta.
+   * Monta la órbita del usuario y los sucesos de la línea de tiempo. Devuelve
+   * la función que los desmonta.
    */
-  mount({ gl, scene, camera }: RenderContext): () => void {
-    const env = this.finish.createEnvironment();
-    scene.add(env.object);
-    scene.fog = env.fog;
-    this.environment = env;
-
-    this.pipeline = this.finish.effects.createPipeline?.({ renderer: gl, scene, camera }) ?? null;
-
+  mount({ gl, camera }: RenderContext): () => void {
     const controls = new OrbitControls(camera, gl.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = ORBIT_LIMITS.dampingFactor;
@@ -242,37 +202,88 @@ export class SceneDirector {
       controls.removeEventListener("end", onEnd);
       controls.dispose();
       this.controls = null;
-      this.pipeline?.dispose();
-      this.pipeline = null;
-      scene.remove(env.object);
-      scene.fog = null;
-      env.dispose();
-      this.environment = null;
       this.cameraPath = null;
     };
   }
 
-  setSize(width: number, height: number): void {
-    this.pipeline?.setSize(width, height);
+  /**
+   * Acopla un acabado: render, entorno, reflejos y postproceso. Devuelve la
+   * función que los retira y libera (los materiales y geometrías del acabado
+   * los libera `FinishRuntime.dispose`).
+   */
+  attach(runtime: FinishRuntime, { gl, scene, camera }: RenderContext, quality: QualityLevel): () => void {
+    const { finish } = runtime;
+    gl.toneMapping = finish.renderer.toneMapping;
+    gl.toneMappingExposure = finish.renderer.exposure;
+    gl.setClearColor(0x000000, 0);
+
+    const env = finish.createEnvironment({ quality });
+    scene.add(env.object);
+    scene.fog = env.fog;
+    scene.background = env.background;
+    const unmountEnvironmentMap = mountEnvironmentMap(runtime, gl, scene);
+    const pipeline = finish.effects.createPipeline?.({ renderer: gl, scene, camera, quality }) ?? null;
+
+    this.runtime = runtime;
+    this.environment = env;
+    this.pipeline = pipeline;
+    this.applySize(gl);
+
+    return () => {
+      if (this.runtime === runtime) {
+        this.runtime = null;
+        this.environment = null;
+        this.pipeline = null;
+      }
+      pipeline?.dispose();
+      unmountEnvironmentMap();
+      scene.remove(env.object);
+      if (scene.fog === env.fog) scene.fog = null;
+      if (scene.background === env.background) scene.background = null;
+      env.dispose();
+    };
+  }
+
+  setSize(gl: WebGLRenderer, width: number, height: number): void {
+    this.size = { width, height };
+    this.applySize(gl);
   }
 
   /** Un fotograma completo. Devuelve el progreso dibujado. */
   frame({ gl, scene, camera }: RenderContext, delta: number, elapsed: number): number {
     const dt = Math.min(delta, MAX_FRAME_DT);
     const p = this.controller.progress;
+    const runtime = this.runtime;
+    if (!runtime) {
+      gl.render(scene, camera);
+      return p;
+    }
 
-    this.applyPoses(p);
+    this.applyPoses(runtime, p);
     const bob = this.flags.debug ? 0 : Math.sin(elapsed * IDLE_BOB_SPEED) * IDLE_BOB_AMPLITUDE * smoothRange(0.85, 1, p);
     if (this.rigGroup) this.rigGroup.position.y = bob;
-    this.updateEyes(p, bob);
-    this.updateCamera(camera, p, dt);
+    this.updateEyes(runtime, p, bob);
+    this.updateCamera(runtime, camera, p, dt);
 
     this.sparks.update(dt);
     this.sparkGeometry.getAttribute("position").needsUpdate = true;
-    this.environment?.update?.({ dt, elapsed, progress: p, state: this.controller.getState() });
 
+    const envDt = this.flags.debug ? 0 : dt;
+    this.environmentClock += envDt;
+    const state = this.controller.getState();
+    this.environment?.update?.({
+      dt: envDt,
+      elapsed: this.environmentClock,
+      progress: p,
+      state,
+      part: this.partLookup,
+      partIds: runtime.partIds,
+      materials: runtime.materials,
+    });
+
+    const pipeline = this.pipeline;
     const render = () => {
-      if (this.pipeline) this.pipeline.render();
+      if (pipeline) pipeline.render({ state });
       else gl.render(scene, camera);
     };
     if (this.shake > 0) {
@@ -295,43 +306,46 @@ export class SceneDirector {
   }
 
   dispose(): void {
-    for (const material of Object.values(this.materials)) material.dispose();
-    this.geometries.dispose();
-    this.sparkMaterial.map?.dispose();
-    this.sparkMaterial.dispose();
     this.sparkGeometry.dispose();
+  }
+
+  private applySize(gl: WebGLRenderer): void {
+    const { width, height } = this.size;
+    if (width <= 0 || height <= 0) return;
+    this.pipeline?.setSize(width, height);
+    this.environment?.setSize?.(width, height, gl.getPixelRatio());
   }
 
   private autoRotateAllowed(): boolean {
     return !this.flags.debug && !this.flags.reducedMotion;
   }
 
-  private applyPoses(p: number): void {
-    for (const part of this.rig.parts) {
+  private applyPoses(runtime: FinishRuntime, p: number): void {
+    const easing = runtime.finish.easing;
+    for (const part of runtime.rig.parts) {
       const group = this.parts.get(part.id);
       if (!group) continue;
-      const pose = poseAt(part, p, this.finish.easing);
+      const pose = poseAt(part, p, easing);
       group.position.set(...pose.position);
       group.rotation.set(...pose.rotation);
       group.scale.setScalar(pose.scale);
     }
   }
 
-  private updateEyes(p: number, bob: number): void {
+  private updateEyes(runtime: FinishRuntime, p: number, bob: number): void {
     const level = smoothRange(0.9, 1, p);
-    if (this.eyes) {
-      this.eyes.material.emissiveIntensity = this.eyes.base * (EYES_OFF_LEVEL + (1 - EYES_OFF_LEVEL) * level);
-    }
-    const head = this.parts.get(this.rig.headPartId);
+    const eyes = runtime.eyes;
+    if (eyes) eyes.material.emissiveIntensity = eyes.base * (EYES_OFF_LEVEL + (1 - EYES_OFF_LEVEL) * level);
+    const head = this.parts.get(runtime.rig.headPartId);
     if (this.headLight && head) {
-      this.headLight.intensity = this.finish.effects.eyeLight * level;
+      this.headLight.intensity = runtime.finish.effects.eyeLight * level;
       this.headLight.position.set(head.position.x, head.position.y + bob, head.position.z + EYE_LIGHT_FORWARD);
     }
   }
 
-  private updateCamera(camera: Camera, p: number, dt: number): void {
+  private updateCamera(runtime: FinishRuntime, camera: Camera, p: number, dt: number): void {
     if (camera instanceof PerspectiveCamera) {
-      const fov = fieldOfView(this.finish.camera.fov, camera.aspect);
+      const fov = fieldOfView(runtime.finish.camera.fov, camera.aspect);
       if (camera.fov !== fov) {
         camera.fov = fov;
         camera.updateProjectionMatrix();
@@ -349,13 +363,14 @@ export class SceneDirector {
       this.prevFraming = framing;
       return;
     }
+    const sweep = runtime.finish.camera.sweep;
     if (this.controller.scrubbing) {
       // Diagnóstico: encuadre de robot fijo, sea cual sea el progreso. El robot
       // cabe entero y todas las poses se ven con la misma cámara (así las
       // capturas del deslizador solo difieren por las poses).
       const df = 1 - this.prevFraming;
       if (Math.abs(df) >= FRAMING_EPSILON) {
-        this.applyFramingStep(camera, controls, df);
+        this.applyFramingStep(camera, controls, df, sweep);
         this.prevFraming = 1;
       }
       this.scrubFramed = true;
@@ -368,29 +383,34 @@ export class SceneDirector {
       const df = framing - this.prevFraming;
       if (Math.abs(df) >= FRAMING_EPSILON) {
         this.prevFraming = framing;
-        this.applyFramingStep(camera, controls, df);
+        this.applyFramingStep(camera, controls, df, sweep);
       }
     }
     controls.update(dt);
   }
 
-  private applyFramingStep(camera: Camera, controls: OrbitControls, df: number): void {
+  private applyFramingStep(camera: Camera, controls: OrbitControls, df: number, sweep: number): void {
     const next = framingStep(
       { position: toVec3(camera.position), target: toVec3(controls.target) },
       df,
       this.controller.reducedMotion,
+      sweep,
     );
     controls.target.set(...next.target);
     camera.position.set(...next.position);
   }
 
   private lockIn(): void {
+    const runtime = this.runtime;
     if (!this.controller.reducedMotion) {
-      this.shake = EPIC_RHYTHM.lockShake * this.finish.effects.shakeMultiplier;
+      this.shake = EPIC_RHYTHM.lockShake * (runtime?.finish.effects.shakeMultiplier ?? 1);
     }
-    for (const joint of this.rig.lockJoints) {
-      this.sparks.emit(joint, EPIC_RHYTHM.lockSparks, this.finish.effects.sparks.speed);
+    if (runtime) {
+      for (const joint of runtime.rig.lockJoints) {
+        this.sparks.emit(joint, EPIC_RHYTHM.lockSparks, runtime.finish.effects.sparks.speed);
+      }
     }
+    this.environment?.onLock?.();
   }
 
   private land(): void {

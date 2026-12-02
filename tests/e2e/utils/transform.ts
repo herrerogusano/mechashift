@@ -108,6 +108,14 @@ export function durationFromInput(transitions: readonly StateTransition[], to: s
 export const STABLE_FRAMES = 30;
 /** Hueco máximo entre fotogramas (ms) para contarlos como seguidos sin parón. */
 export const MAX_STABLE_FRAME_GAP_MS = 250;
+/**
+ * Si el ritmo habitual de fotogramas ya es lento (acabados con postproceso en
+ * SwiftShader), un hueco cuenta como parón cuando supera este múltiplo de la
+ * mediana de los últimos huecos.
+ */
+export const STALL_FACTOR = 2.5;
+/** Tiempo máximo de la espera de fotogramas estables, con mensaje propio si se agota. */
+export const STABLE_FRAMES_TIMEOUT = 40_000;
 
 /**
  * Espera a que el navegador encadene `STABLE_FRAMES` fotogramas sin ningún
@@ -119,33 +127,80 @@ export const MAX_STABLE_FRAME_GAP_MS = 250;
  * aplicación y no debe contarse en las duraciones medidas.
  */
 export async function waitForStableFrames(page: Page): Promise<void> {
-  await page.evaluate(
-    ({ needed, maxGap }) =>
-      new Promise<void>((resolve) => {
+  const outcome = await page.evaluate(
+    ({ needed, maxGap, stallFactor, timeout }) =>
+      new Promise<{ ok: boolean; streak: number; worstGap: number }>((resolve) => {
         let streak = 0;
         let last = -1;
+        let worstGap = 0;
+        const recent: number[] = [];
+        const started = performance.now();
         const tick = (time: number) => {
-          streak = last >= 0 && time - last <= maxGap ? streak + 1 : 0;
+          if (last >= 0) {
+            const gap = time - last;
+            worstGap = Math.max(worstGap, gap);
+            // Con acabados pesados, SwiftShader dibuja a pocos fotogramas por segundo de forma
+            // sostenida: un parón es un hueco mucho mayor que el ritmo habitual, no solo > maxGap.
+            const sorted = [...recent].sort((a, b) => a - b);
+            const median = sorted.length > 0 ? (sorted[Math.floor(sorted.length / 2)] ?? 0) : gap;
+            const allowed = Math.max(maxGap, stallFactor * median);
+            streak = gap <= allowed ? streak + 1 : 0;
+            recent.push(gap);
+            if (recent.length > 10) recent.shift();
+          }
           last = time;
-          if (streak >= needed) resolve();
+          if (streak >= needed) resolve({ ok: true, streak, worstGap });
+          else if (time - started > timeout) resolve({ ok: false, streak, worstGap });
           else requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
       }),
-    { needed: STABLE_FRAMES, maxGap: MAX_STABLE_FRAME_GAP_MS },
+    {
+      needed: STABLE_FRAMES,
+      maxGap: MAX_STABLE_FRAME_GAP_MS,
+      stallFactor: STALL_FACTOR,
+      timeout: STABLE_FRAMES_TIMEOUT,
+    },
   );
+  if (!outcome.ok) {
+    throw new Error(
+      `El bucle de render no encadenó ${STABLE_FRAMES} fotogramas sin parones en ${STABLE_FRAMES_TIMEOUT} ms ` +
+        `(racha máxima al final: ${outcome.streak}; mayor hueco: ${outcome.worstGap.toFixed(0)} ms). ` +
+        "El entorno es demasiado lento o la escena se para.",
+    );
+  }
+}
+
+export interface OpenSceneOptions {
+  /**
+   * Esperar además a un bucle de render sin parones. Imprescindible antes de
+   * medir duraciones; las pruebas que solo comprueban estados o capturas
+   * quietas (`captureWhenSettled`) pueden omitirlo.
+   */
+  readonly stableFrames?: boolean;
 }
 
 /**
  * Abre la página y espera a que la escena esté lista (la GPU ha terminado el
- * primer fotograma) y su bucle de render sea estable.
+ * primer fotograma con el acabado activo) y, por defecto, a que su bucle de
+ * render sea estable.
  */
-export async function openScene(page: Page, path = "/"): Promise<Locator> {
+export async function openScene(page: Page, path = "/", options: OpenSceneOptions = {}): Promise<Locator> {
   await page.goto(path);
   const scene = page.getByTestId("scene");
   await expect(scene).toHaveAttribute("data-webgl", "ready", { timeout: SCENE_READY_TIMEOUT });
-  await waitForStableFrames(page);
+  await expect(scene).toHaveAttribute("data-finish-ready", "true", { timeout: SCENE_READY_TIMEOUT });
+  if (options.stableFrames ?? true) await waitForStableFrames(page);
   return scene;
+}
+
+/**
+ * Espera a que el acabado activo sea `finishId` y a que la GPU haya terminado
+ * su primer fotograma (compilación de sus shaders incluida).
+ */
+export async function waitForFinish(scene: Locator, finishId: string): Promise<void> {
+  await expect(scene).toHaveAttribute("data-finish", finishId);
+  await expect(scene).toHaveAttribute("data-finish-ready", "true", { timeout: SCENE_READY_TIMEOUT });
 }
 
 /** Proporción máxima de píxeles que cambian entre dos capturas para dar la imagen por quieta. */
@@ -154,10 +209,17 @@ export const SETTLED_DIFF_RATIO = 0.002;
 const SETTLE_FRAMES = 8;
 
 /**
+ * Tiempo máximo para que la imagen se quede quieta con un acabado pesado. La
+ * simulación avanza como mucho 0,05 s por fotograma (como la referencia): a
+ * 2 fps, chispas y sacudida tardan unos 20 fotogramas (10 s) en apagarse.
+ */
+export const SLOW_SETTLE_TIMEOUT = 60_000;
+
+/**
  * Espera a que la imagen deje de cambiar (sacudida, chispas y amortiguación de
  * la cámara terminadas) y devuelve la última captura.
  */
-export async function captureWhenSettled(page: Page, scene: Locator): Promise<RgbaImage> {
+export async function captureWhenSettled(page: Page, scene: Locator, timeout: number = STATE_TIMEOUT): Promise<RgbaImage> {
   let previous = await captureCanvas(scene);
   let latest = previous;
   await expect
@@ -169,7 +231,7 @@ export async function captureWhenSettled(page: Page, scene: Locator): Promise<Rg
         previous = latest;
         return change;
       },
-      { timeout: STATE_TIMEOUT, intervals: [0] },
+      { timeout, intervals: [0] },
     )
     .toBeLessThan(SETTLED_DIFF_RATIO);
   return latest;

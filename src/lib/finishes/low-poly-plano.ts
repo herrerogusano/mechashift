@@ -14,7 +14,6 @@ import {
   MeshStandardMaterial,
   NeutralToneMapping,
   type BufferGeometry,
-  type Material,
 } from "three";
 
 import { power2InOut } from "@/lib/easing";
@@ -22,6 +21,8 @@ import { HALF_PI, TAU, parkMiller, type Vec3 } from "@/lib/math";
 import { box, prism3, pyramid } from "@/lib/rigs/builders";
 import type { ColorSlot } from "@/lib/rigs/types";
 
+import { buildMaterialSet, ResourceTracker } from "./resources";
+import { DEFAULT_SWEEP, LIGHT_PANEL } from "./shared";
 import type { Finish, FinishEnvironment } from "./types";
 
 const H = HALF_PI;
@@ -85,17 +86,10 @@ export function lowPolyScenery(seed: number = SCENERY_SEED): {
 function createEnvironment(): FinishEnvironment {
   const root = new Group();
   root.name = "entorno-low-poly";
-  const geometries: BufferGeometry[] = [];
-  const materials: Material[] = [];
-  const track = <G extends BufferGeometry>(g: G): G => {
-    geometries.push(g);
-    return g;
-  };
-  const flat = (color: string): MeshStandardMaterial => {
-    const m = new MeshStandardMaterial({ color, roughness: 1, flatShading: true });
-    materials.push(m);
-    return m;
-  };
+  const resources = new ResourceTracker();
+  const track = <G extends BufferGeometry>(g: G): G => resources.track(g);
+  const flat = (color: string): MeshStandardMaterial =>
+    resources.track(new MeshStandardMaterial({ color, roughness: 1, flatShading: true }));
 
   // Peana facetada
   const base = new Mesh(track(new CylinderGeometry(4.6, 4.9, 0.36, 9, 1)), flat("#f6dcc0"));
@@ -127,10 +121,8 @@ function createEnvironment(): FinishEnvironment {
   return {
     object: root,
     fog: new Fog("#f0a490", 18, 40),
-    dispose() {
-      for (const g of geometries) g.dispose();
-      for (const m of materials) m.dispose();
-    },
+    background: null,
+    dispose: () => resources.dispose(),
   };
 }
 
@@ -141,18 +133,20 @@ export const LOW_POLY_PLANO: Finish = {
   name: "Low-poly plano",
   defaultColors: { body: "#E4573D", details: "#33414F", accent: "#FFD166", lights: "#7AF0FF" },
   fixedSlotColors: { glow: "#fff6d6", tire: "#262b33", glass: "#4e7390" },
-  createMaterial(slot, color) {
-    const emissiveIntensity = EMISSIVE_INTENSITY[slot];
-    if (emissiveIntensity !== undefined) {
-      return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity, flatShading: true, roughness: 0.6 });
-    }
-    return new MeshStandardMaterial({ color, roughness: slot === "glass" ? 0.45 : 0.88, metalness: 0, flatShading: true });
+  createMaterials(colors) {
+    return buildMaterialSet(colors, () => (slot, color) => {
+      const emissiveIntensity = EMISSIVE_INTENSITY[slot];
+      if (emissiveIntensity !== undefined) {
+        return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity, flatShading: true, roughness: 0.6 });
+      }
+      return new MeshStandardMaterial({ color, roughness: slot === "glass" ? 0.45 : 0.88, metalness: 0, flatShading: true });
+    });
   },
   geometry: { bevel: 0.26, bevelSegments: 1, rounded: false, cylinderSegments: 6 },
   // Frenado suave: `power2.inOut` de GSAP.
   easing: power2InOut,
   renderer: { toneMapping: NeutralToneMapping, exposure: 1.05, transparent: true },
-  camera: { fov: 30 },
+  camera: { fov: 30, sweep: DEFAULT_SWEEP },
   background: "linear-gradient(180deg, #ffc9a3 0%, #ffb08a 38%, #f59a8b 62%, #c98fa6 100%)",
   lights: [
     { kind: "hemisphere", skyColor: "#fff1e0", groundColor: "#b06f6a", intensity: 1.5 },
@@ -171,12 +165,14 @@ export const LOW_POLY_PLANO: Finish = {
     },
     { kind: "directional", color: "#ffd0c0", intensity: 0.7, position: [-6, 4, -4] },
   ],
+  environmentMap: null,
   createEnvironment,
   effects: {
     shakeMultiplier: 0.8,
     sparks: { color: "#fff2b3", size: 0.09, speed: 3.2, blending: "normal" },
     eyeLight: 1.5,
   },
+  overlays: {},
   // Kit low-poly: alerón, toma de aire, aletas facetadas y cresta.
   kits: {
     car: [
@@ -194,5 +190,5 @@ export const LOW_POLY_PLANO: Finish = {
       { partId: "head", shapes: [pyramid(0.1, 0.22, { offset: [0, 0.38, -0.12], slot: "accent" })] },
     ],
   },
-  ui: { accent: "#ffd166", accentForeground: "#2b2118", foreground: "#2b2118" },
+  ui: { accent: "#ffd166", accentForeground: "#2b2118", foreground: "#2b2118", panel: LIGHT_PANEL },
 };

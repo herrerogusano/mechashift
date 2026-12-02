@@ -36,8 +36,10 @@ export default defineConfig({
   // SwiftShader rasteriza en la CPU con varios hilos por navegador: con más de
   // un worker los navegadores compiten por la CPU y la suite tarda más (medido
   // en local: 30 s con 1 worker, 49 s con 2 y 80 s con 4) y se acerca a los
-  // tiempos límite. Se ejecuta en serie en local y en el CI.
-  fullyParallel: false,
+  // tiempos límite. Se ejecuta en serie en local y en el CI. Con `fullyParallel`
+  // y un solo worker las pruebas siguen en serie, pero `--shard` reparte pruebas
+  // sueltas (no archivos enteros) entre los trabajos del CI.
+  fullyParallel: true,
   workers: 1,
   forbidOnly: isCI,
   retries: 0,
@@ -52,15 +54,19 @@ export default defineConfig({
       args: [...WEBGL_SOFTWARE_ARGS],
     },
   },
+  // Las pruebas de los siete acabados son de escritorio (`acabados.spec.ts`) y
+  // las de móvil emulado, de tres acabados (`acabados-movil.spec.ts`).
   projects: [
     {
       name: "escritorio",
       use: { ...devices["Desktop Chrome"] },
+      testIgnore: "**/*-movil.spec.ts",
     },
     {
       name: "movil",
       // Perfil de teléfono con Chromium (viewport, densidad, táctil y agente móvil).
       use: { ...devices["Pixel 7"] },
+      testIgnore: "**/acabados.spec.ts",
     },
   ],
   // Con BASE_URL se prueba un despliegue existente; si no, el build de producción local.

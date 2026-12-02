@@ -1,5 +1,5 @@
 import gsap from "gsap";
-import { Color, Mesh, MeshStandardMaterial } from "three";
+import { Color, Fog, Mesh, MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
 
 import { CAR_RIG } from "@/lib/rigs/car";
@@ -48,7 +48,7 @@ describe("registro de acabados", () => {
 
 describe("acabado low-poly plano", () => {
   it("define un material para cada ranura que usa el rig del coche (con su kit)", () => {
-    const materials = createSlotMaterials(LOW_POLY_PLANO);
+    const { materials } = createSlotMaterials(LOW_POLY_PLANO);
     const used = slotsUsedByCar();
     expect(used.size).toBeGreaterThanOrEqual(7);
     for (const slot of used) {
@@ -71,7 +71,7 @@ describe("acabado low-poly plano", () => {
   });
 
   it("acepta los cuatro colores de zona y los aplica a sus ranuras", () => {
-    const materials = createSlotMaterials(LOW_POLY_PLANO, CUSTOM_ZONES);
+    const { materials } = createSlotMaterials(LOW_POLY_PLANO, CUSTOM_ZONES);
     for (const [zone, slot] of Object.entries(ZONE_SLOTS)) {
       const expected = new Color(CUSTOM_ZONES[zone as keyof ZoneColors]);
       expect(standard(materials[slot]).color.equals(expected), `${zone} → ${slot}`).toBe(true);
@@ -81,7 +81,7 @@ describe("acabado low-poly plano", () => {
   });
 
   it("los ojos y los faros son emisivos; el resto es mate y facetado", () => {
-    const materials = createSlotMaterials(LOW_POLY_PLANO);
+    const { materials } = createSlotMaterials(LOW_POLY_PLANO);
     expect(standard(materials.eyes).emissiveIntensity).toBe(2.2);
     expect(standard(materials.glow).emissiveIntensity).toBe(1.2);
     expect(standard(materials.primary).flatShading).toBe(true);
@@ -116,10 +116,13 @@ describe("acabado low-poly plano", () => {
   });
 
   it("construye un entorno con peana, rocas, colinas y niebla, y lo libera", () => {
-    const environment = LOW_POLY_PLANO.createEnvironment();
+    const environment = LOW_POLY_PLANO.createEnvironment({ quality: "high" });
     expect(environment.object.children).toHaveLength(2 + 9 + 11);
-    expect(environment.fog?.near).toBe(18);
-    expect(environment.fog?.far).toBe(40);
+    expect(environment.fog).toBeInstanceOf(Fog);
+    const fog = environment.fog as Fog;
+    expect(fog.near).toBe(18);
+    expect(fog.far).toBe(40);
+    expect(environment.background).toBeNull();
     expect(() => environment.dispose()).not.toThrow();
   });
 

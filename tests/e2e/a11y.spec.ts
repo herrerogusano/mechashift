@@ -1,28 +1,18 @@
-import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
+import { blockingViolations } from "./utils/a11y";
 import { collectBrowserErrors } from "./utils/console";
+import { finishSelect } from "./utils/finishes";
 import { openScene, STATE_TIMEOUT } from "./utils/transform";
 
-const BLOCKING_IMPACTS = new Set(["serious", "critical"]);
-
-async function blockingViolations(page: Page) {
-  const results = await new AxeBuilder({ page }).analyze();
-  return results.violations
-    .filter((violation) => BLOCKING_IMPACTS.has(violation.impact ?? ""))
-    .map((violation) => ({
-      id: violation.id,
-      impact: violation.impact,
-      targets: violation.nodes.map((node) => node.target.join(" ")),
-    }));
-}
-
 test.describe("accesibilidad de la página principal", () => {
-  test("sin violaciones serias ni críticas de axe y botón con nombre en ambos estados", async ({ page }) => {
+  test("sin violaciones serias ni críticas de axe y controles con nombre en ambos estados", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page);
     await expect(page.getByRole("heading", { level: 1, name: "MechaShift" })).toBeVisible();
     await expect(page.getByRole("img", { name: /coche low-poly que se transforma en robot/ })).toBeVisible();
+    await expect(finishSelect(page)).toBeVisible();
+    await expect(finishSelect(page)).toHaveAccessibleName("Acabado");
 
     expect(await blockingViolations(page)).toEqual([]);
 
