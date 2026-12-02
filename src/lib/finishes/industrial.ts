@@ -348,6 +348,97 @@ export const INDUSTRIAL: Finish = {
         ],
       },
     ],
+    // Camión: barra de focos sobre el deflector (en el robot, en el pecho), blindaje con remaches
+    // en hombreras y puertas, rayas de peligro en el parachoques y un pistón en cada depósito.
+    truck: [
+      {
+        partId: "cab",
+        shapes: [
+          box(1.2, 0.1, 0.12, { offset: [0, 1.24, -0.4], slot: "secondary" }),
+          ...[-0.42, -0.14, 0.14, 0.42].map((x) => box(0.16, 0.12, 0.12, { offset: [x, 1.27, -0.33], slot: "glow" })),
+        ],
+      },
+      {
+        partId: "boxF",
+        shapes: [
+          box(0.05, 1.2, 1.3, { offset: [0.56, 0, 0], slot: "secondary" }),
+          ...rivets(
+            0.6,
+            [
+              [0.5, 0.55],
+              [-0.5, 0.55],
+              [0.5, -0.55],
+              [-0.5, -0.55],
+            ],
+            [0, 0, H],
+          ),
+        ],
+      },
+      {
+        partId: "door",
+        shapes: [
+          box(0.05, 0.8, 0.8, { offset: [0.07, -0.18, 0], slot: "secondary" }),
+          ...rivets(
+            0.1,
+            [
+              [0.15, 0.33],
+              [0.15, -0.33],
+              [-0.5, 0.33],
+              [-0.5, -0.33],
+            ],
+            [0, 0, H],
+          ),
+        ],
+      },
+      { partId: "bumper", shapes: [box(1.9, 0.16, 0.02, { offset: [0, -0.06, 0.165], slot: "accent" })] },
+      {
+        partId: "tank",
+        shapes: [
+          cylinder(0.05, 0.5, { offset: [0.33, 0, -0.15], rotation: [H, 0, 0], slot: "secondary" }),
+          cylinder(0.028, 0.4, { offset: [0.33, 0, 0.25], rotation: [H, 0, 0], slot: "glass" }),
+        ],
+      },
+    ],
+    // Caza: placa de blindaje remachada en las alas, focos junto a la cúpula (en el robot, en el
+    // pecho), rayas de peligro en las tomas, pistones en las derivas y remaches en los motores.
+    jet: [
+      {
+        partId: "wing",
+        shapes: [
+          box(0.6, 0.04, 0.8, { offset: [0.15, 0.06, 0.1], slot: "secondary" }),
+          ...[-0.1, 0.4].flatMap((x) => [-0.25, 0.45].map((z) => cylinder(0.035, 0.03, { offset: [x, 0.09, z], slot: "glass" }))),
+        ],
+      },
+      {
+        partId: "cockpit",
+        shapes: [
+          box(0.76, 0.08, 0.1, { offset: [0, 0.33, 0.55], slot: "secondary" }),
+          box(0.12, 0.07, 0.08, { offset: [0.3, 0.38, 0.58], slot: "glow" }),
+          box(0.12, 0.07, 0.08, { offset: [-0.3, 0.38, 0.58], slot: "glow" }),
+        ],
+      },
+      { partId: "intake", shapes: [box(0.02, 0.24, 0.7, { offset: [0.225, -0.1, -0.05], slot: "accent" })] },
+      {
+        partId: "fin",
+        shapes: [
+          cylinder(0.04, 0.6, { offset: [0.13, 0.05, -0.15], rotation: [H, 0, 0], slot: "secondary" }),
+          cylinder(0.022, 0.5, { offset: [0.13, 0.05, 0.35], rotation: [H, 0, 0], slot: "glass" }),
+        ],
+      },
+      {
+        partId: "nacelle",
+        shapes: rivets(
+          0.25,
+          [
+            [0.15, 0.45],
+            [0.15, -0.45],
+            [-0.15, 0.45],
+            [-0.15, -0.45],
+          ],
+          [0, 0, H],
+        ),
+      },
+    ],
   },
   ui: { accent: "#C8781E", swatch: "#3B3E42" },
 };

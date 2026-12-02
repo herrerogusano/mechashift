@@ -95,6 +95,35 @@ describe("cámara épica", () => {
       for (const v of [...pose.position, ...pose.target]) expect(Number.isFinite(v)).toBe(true);
     }
   });
+
+  it("con la escala del encuadre de un rig más alto, el plano final es el del coche a esa escala; con 1, el de la referencia", () => {
+    const start = { position: [8, 3, 6] as const, target: [0, 0.75, 0] as const };
+    const reference = createEpicCameraPath(start);
+    const same = createEpicCameraPath(start, EPIC_RHYTHM, 1);
+    const scale = 1.08;
+    const scaled = createEpicCameraPath(start, EPIC_RHYTHM, scale);
+    const distance = (pose: { position: readonly number[]; target: readonly number[] }) =>
+      Math.hypot(...pose.position.map((v, i) => v - (pose.target[i] ?? NaN)));
+    for (let step = 0; step <= SWEEP_STEPS; step += 5) {
+      const p = step * SWEEP_STEP;
+      expect(same(p)).toEqual(reference(p));
+    }
+    // Al principio la cámara es la del usuario, con o sin escala.
+    scaled(0).position.forEach((v, i) => expect(v).toBeCloseTo(start.position[i] ?? NaN, 9));
+    // Al final: misma dirección, distancia y altura de mira multiplicadas por la escala.
+    const end = reference(1);
+    const endScaled = scaled(1);
+    expect(distance(endScaled)).toBeCloseTo(distance(end) * scale, 9);
+    expect(endScaled.target[1]).toBeCloseTo(end.target[1] * scale, 9);
+    endScaled.position.forEach((v, i) => expect(v).toBeCloseTo((end.position[i] ?? NaN) * scale, 9));
+    // El alejamiento es progresivo: nunca más cerca que la referencia ni más lejos que la escala.
+    for (let step = 0; step <= SWEEP_STEPS; step += 1) {
+      const p = step * SWEEP_STEP;
+      const ratio = distance(scaled(p)) / distance(reference(p));
+      expect(ratio).toBeGreaterThanOrEqual(1 - 1e-9);
+      expect(ratio).toBeLessThanOrEqual(scale + 1e-9);
+    }
+  });
 });
 
 describe("decayShake", () => {

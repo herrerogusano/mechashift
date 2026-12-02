@@ -221,6 +221,79 @@ test.describe("hangar con sesión (proyecto real)", () => {
     expect(errors).toEqual([]);
   });
 
+  test("un camión y un caza: guardar, recargar, cargarlos (vehículo, acabado y colores) y borrarlos", async ({ page }, testInfo) => {
+    const errors = collectBrowserErrors(page);
+    const stamp = `${testInfo.project.name} ${Date.now().toString(36)}`;
+    const entries = [
+      { id: "truck", label: "Camión", key: "3", finish: "industrial", finishName: "Industrial", name: `${E2E_PREFIX}Camión Ñ ${stamp}`, accent: "#c0ffee", lights: "FF8800" },
+      { id: "jet", label: "Caza", key: "4", finish: "neon", finishName: "Neón", name: `${E2E_PREFIX}Caza Á ${stamp}`, accent: "#0a0B0c", lights: "7FFF00" },
+    ] as const;
+    for (const entry of entries) expect([...entry.name].length).toBeLessThanOrEqual(40);
+
+    let scene = await openScene(page, "/", { stableFrames: false });
+    await signInThroughUI(page, scene);
+    const saved = new Map<string, string>();
+    for (const entry of entries) {
+      // Vehículo con el atajo, acabado y dos colores propios (uno en minúsculas).
+      await page.keyboard.press(entry.key);
+      await expect(scene).toHaveAttribute("data-vehicle", entry.id);
+      await finishRadio(page, entry.finish).click();
+      await waitForFinish(scene, entry.finish);
+      await openColorEditor(page);
+      await typeHex(page, "Acento", entry.accent);
+      await typeHex(page, "Luces", entry.lights);
+      await page.getByRole("button", { name: "Cerrar colores" }).click();
+      const colors = (await scene.getAttribute("data-colors")) ?? "";
+      expect(colors.split(",")[2]).toBe(entry.accent.toUpperCase());
+      expect(colors.split(",")[3]).toBe(`#${entry.lights}`);
+      saved.set(entry.id, colors);
+
+      await page.getByRole("button", { name: "Guardar en el hangar" }).click();
+      const saveDialog = page.getByTestId("save-dialog");
+      await expect(saveDialog).toContainText(`${entry.label} · ${entry.finishName}`);
+      await saveDialog.getByLabel("Nombre del vehículo").fill(entry.name);
+      await saveDialog.getByRole("button", { name: "Guardar", exact: true }).click();
+      await expect(saveDialog).toHaveCount(0);
+      await expect(page.getByTestId("notice")).toHaveText(`«${entry.name}» guardado en el hangar.`);
+      const { data: row } = await data.from("garage_vehicles").select("vehicle, finish").eq("name", entry.name).single();
+      expect(row).toEqual({ vehicle: entry.id, finish: entry.finish });
+    }
+
+    // Recargar sin parámetros: el taller vuelve al coche y los dos siguen en el hangar, con su miniatura.
+    scene = await openScene(page, "/", { stableFrames: false });
+    await expect(scene).toHaveAttribute("data-garage", "signed-in");
+    await expect(scene).toHaveAttribute("data-vehicle", "car");
+    for (const entry of entries) {
+      await openHangarWithKey(page);
+      const card = hangarCard(page, entry.name);
+      await expect(card).toBeVisible();
+      await expect(card).toContainText(`${entry.label} · ${entry.finishName}`);
+      await expect(card.locator(`[data-thumb-vehicle="${entry.id}"] svg`)).toBeVisible();
+      await expect(card.locator(`[data-thumb-vehicle="${entry.id}"] circle[fill="#${entry.lights}"]`)).toHaveCount(1);
+
+      // Cargar: vehículo, acabado y colores guardados.
+      await card.getByRole("button", { name: `Cargar ${entry.name}` }).click();
+      await expect(scene).toHaveAttribute("data-view", "workshop");
+      await expect(scene).toHaveAttribute("data-vehicle", entry.id);
+      await waitForFinish(scene, entry.finish);
+      await expect(scene).toHaveAttribute("data-colors", saved.get(entry.id) ?? "");
+      await expect(page.getByRole("radio", { name: entry.label })).toHaveAttribute("aria-checked", "true");
+    }
+
+    // Borrar los dos.
+    await clickNav(page, "Hangar");
+    for (const entry of entries) {
+      await hangarCard(page, entry.name).getByRole("button", { name: `Borrar ${entry.name}` }).click();
+      const confirm = page.getByRole("alertdialog", { name: `¿Borrar «${entry.name}»?` });
+      await confirm.getByRole("button", { name: "Borrar" }).click();
+      await expect(hangarCard(page, entry.name)).toHaveCount(0);
+    }
+    expect(await countVehicles(data)).toBe(countBefore);
+
+    await signOutThroughUI(page, scene);
+    expect(errors).toEqual([]);
+  });
+
   test("credenciales incorrectas: mensaje en español y sin sesión", async ({ page }) => {
     // Errores de consola con su origen: el 400 tolerado debe venir del endpoint de contraseña de Auth.
     const errors: { text: string; url: string }[] = [];

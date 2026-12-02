@@ -42,7 +42,10 @@ jobs:
         # para que los más cargados (acabados y colores, antes 2/6 y 3/6) no reciban más pruebas.
         # Con la moto (tarea 05a, unos 53 min en serie) se pasa a 12: sus pruebas pesadas van
         # seguidas (colores y transformación con los siete acabados) y con 8 caían ~15 min en uno.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        # Con el camión y el caza (tarea 05b, 143 pruebas, unos 104 min en serie) se pasa a 20.
+        # Estimación con duraciones medidas en Linux con 4 CPU: los fragmentos con las pruebas de
+        # colores y transformación del camión y del caza (seguidas) rondan los 12 min de pruebas.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

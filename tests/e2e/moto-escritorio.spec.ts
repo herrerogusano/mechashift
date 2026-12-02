@@ -199,9 +199,9 @@ test.describe("moto en escritorio", () => {
     expect(errors).toEqual([]);
   });
 
-  test("?vehicle= desconocido o sin rig todavía cae en el coche sin errores", async ({ page }) => {
+  test("?vehicle= desconocido cae en el coche sin errores", async ({ page }) => {
     const errors = collectBrowserErrors(page);
-    for (const raw of ["truck", "moto"]) {
+    for (const raw of ["plane", "moto"]) {
       const scene = await openScene(page, `/?vehicle=${raw}`, { stableFrames: false });
       await expect(scene).toHaveAttribute("data-vehicle", "car");
     }

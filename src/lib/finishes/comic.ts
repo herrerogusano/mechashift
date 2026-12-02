@@ -222,6 +222,6 @@ export const COMIC: Finish = {
     burst: { lock: "¡CLAC!", land: "¡BRRUM!", color: "#ffd23f", outline: "#14121f" },
   },
   // Cómic: sin piezas extra (ya se distingue por la tinta), como la referencia.
-  kits: { car: [], bike: [] },
+  kits: { car: [], bike: [], truck: [], jet: [] },
   ui: { accent: "#FFD23F", swatch: "#FF3B5C" },
 };

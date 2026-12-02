@@ -96,6 +96,16 @@ function bikeSpokes(width: number) {
   );
 }
 
+/**
+ * Radios de una rueda lateral de radio `radius` (camión): cinco, en la cara
+ * exterior, a `face` unidades del centro de la pieza.
+ */
+function wheelSpokes(radius: number, face: number) {
+  return [0, 1, 2, 3, 4].map((k) =>
+    box(0.03, radius * 1.12, 0.05, { offset: [face, 0, 0], rotation: [(k * TAU) / 5, 0, 0], slot: "accent" }),
+  );
+}
+
 export const METALICO_PULIDO: Finish = {
   id: "metalico-pulido",
   name: "Metálico pulido",
@@ -208,6 +218,33 @@ export const METALICO_PULIDO: Finish = {
         ],
       },
       { partId: "exhaust", shapes: [cylinder(0.06, 0.12, { offset: [0, -0.42, 0], slot: "accent" })] },
+    ],
+    // Camión: radios cromados en las ruedas, molduras en puertas, cajas y parachoques, y
+    // protector térmico cromado en los escapes.
+    truck: [
+      { partId: "wheelF", shapes: wheelSpokes(0.5, 0.2) },
+      { partId: "wheelR", shapes: wheelSpokes(0.5, 0.34) },
+      { partId: "door", shapes: [box(0.02, 0.03, 0.9, { offset: [0.05, -0.22, 0], slot: "accent" })] },
+      { partId: "boxF", shapes: [box(0.04, 0.04, 1.6, { offset: [0.53, 0.93, 0], slot: "accent" })] },
+      { partId: "boxR", shapes: [box(0.04, 0.04, 1.6, { offset: [0.53, 0.93, 0], slot: "accent" })] },
+      { partId: "bumper", shapes: [box(1.8, 0.04, 0.03, { offset: [0, -0.08, 0.16], slot: "accent" })] },
+      { partId: "exhaust", shapes: [cylinder(0.135, 0.5, { offset: [0, 0.48, 0], slot: "accent" })] },
+    ],
+    // Caza: labios cromados en las tomas, anillos en los motores y en las toberas, y riel en el lomo.
+    jet: [
+      {
+        partId: "intake",
+        shapes: [
+          box(0.44, 0.04, 0.04, { offset: [0, 0.27, 0.59], slot: "accent" }),
+          box(0.44, 0.04, 0.04, { offset: [0, -0.27, 0.59], slot: "accent" }),
+        ],
+      },
+      {
+        partId: "nacelle",
+        shapes: [0.3, -0.25].map((z) => box(0.5, 0.6, 0.04, { offset: [0, 0, z], slot: "accent" })),
+      },
+      { partId: "nozzle", shapes: [cylinder(0.315, 0.05, { offset: [0, -0.18, 0], slot: "accent" })] },
+      { partId: "spine", shapes: [box(0.03, 0.03, 1.1, { offset: [0, 0.29, 0], slot: "accent" })] },
     ],
   },
   ui: { accent: "#0F3FBF", swatch: "#C9CFD8" },

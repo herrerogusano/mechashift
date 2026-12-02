@@ -1,0 +1,236 @@
+import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
+
+import { armAnimationCaptures, readAnimationCaptures, waitForAnimationFrames } from "./canvas";
+import { diffRatio, nonUniformRatio, type RgbaImage } from "./pixels";
+import {
+  annotateCycle,
+  captureWhenSettled,
+  openScene,
+  readStateTransitions,
+  recordStateTransitions,
+  SLOW_SETTLE_TIMEOUT,
+  statesOnly,
+  STATE_TIMEOUT,
+} from "./transform";
+import { farthestColor, openColorEditor, readColors, typeHex, ZONE_INDEX, ZONES, type ZoneId } from "./ui";
+
+/**
+ * Comprobaciones de un vehículo en el navegador, las mismas que la moto
+ * (`moto-escritorio.spec.ts`, `moto-colores-escritorio.spec.ts` y
+ * `moto-movil.spec.ts`), parametrizadas por vehículo para el camión y el caza.
+ * Los nombres se duplican a propósito: la prueba comprueba la interfaz, no
+ * importa la aplicación.
+ *
+ * Todas las capturas son quietas (`captureWhenSettled`) o se toman dentro de la
+ * página durante la ida (`armAnimationCaptures`): nada de lecturas síncronas del
+ * lienzo durante una animación.
+ */
+
+export const VEHICLES = [
+  { id: "car", name: "Coche", key: "1", phrase: "un coche" },
+  { id: "bike", name: "Moto", key: "2", phrase: "una moto" },
+  { id: "truck", name: "Camión", key: "3", phrase: "un camión" },
+  { id: "jet", name: "Caza", key: "4", phrase: "un caza" },
+] as const;
+
+export type Vehicle = (typeof VEHICLES)[number];
+export type VehicleId = Vehicle["id"];
+
+export function vehicle(id: VehicleId): Vehicle {
+  const found = VEHICLES.find((v) => v.id === id);
+  if (!found) throw new Error(`Vehículo desconocido: ${id}`);
+  return found;
+}
+
+/** Proporción mínima de píxeles distintos del primero: el lienzo tiene contenido. */
+const MIN_NON_UNIFORM_RATIO = 0.05;
+/** Proporción mínima de píxeles que cambian entre vehículo y robot (también con la misma cámara). */
+const MIN_STATE_DIFF_RATIO = 0.05;
+/** Proporción mínima de cambio entre dos capturas durante la animación. */
+const MIN_ANIMATION_DIFF_RATIO = 0.01;
+/** Fotogramas y separación mínima en tiempo real entre las dos capturas de la ida (como en `acabados.spec.ts`). */
+const FRAMES_BETWEEN_ANIMATION_CAPTURES = 2;
+const MIN_ANIMATION_CAPTURE_SEPARATION_MS = 500;
+/** Fotogramas que se dejan pasar tras fijar el deslizador antes de capturar. */
+const FRAMES_AFTER_SEEK = 3;
+/**
+ * Progreso con el cuerpo montado y la cabeza casi arriba, pero con los ojos y
+ * su luz todavía apagados (se encienden a partir de 0,9): comparar 0 con este
+ * progreso mide solo las poses (como en `moto-escritorio.spec.ts`).
+ */
+const EYES_OFF_PROGRESS = "0.89";
+/**
+ * Cambio mínimo al cambiar el color de una zona: el del coche y la moto, unos
+ * 30 píxeles de la captura de 256 px de ancho.
+ */
+const MIN_ZONE_DIFF_RATIO = 0.0008;
+/** Diferencia máxima entre dos capturas quietas seguidas sin cambiar nada (control de ruido). */
+const MAX_NOISE_DIFF_RATIO = 0.0002;
+/**
+ * Margen mínimo entre el punto más alto del robot y el borde superior del
+ * lienzo, como fracción de su altura (el de `moto-movil.spec.ts`).
+ */
+export const MIN_TOP_MARGIN = 0.02;
+
+const PROGRESS_SLIDER = { name: "Progreso de la transformación" } as const;
+
+function annotate(testInfo: TestInfo, type: string, value: number): void {
+  testInfo.annotations.push({ type, description: value.toFixed(4) });
+}
+
+function settled(page: Page, scene: Locator): Promise<RgbaImage> {
+  return captureWhenSettled(page, scene, SLOW_SETTLE_TIMEOUT);
+}
+
+async function seek(page: Page, scene: Locator, progress: "0" | "1" | typeof EYES_OFF_PROGRESS): Promise<RgbaImage> {
+  await page.getByRole("slider", PROGRESS_SLIDER).fill(progress);
+  // Entre 0 y 1 el deslizador deja el estado en reposo de vehículo.
+  await expect(scene).toHaveAttribute("data-transform-state", progress === "1" ? "robot" : "vehicle");
+  await waitForAnimationFrames(page, FRAMES_AFTER_SEEK);
+  return settled(page, scene);
+}
+
+/**
+ * CA4: con un vehículo y un acabado, transforma y vuelve con la secuencia de
+ * estados completa, dos capturas distintas durante la ida, vehículo y robot
+ * distintos (también con la misma cámara) y el lienzo con contenido.
+ */
+export async function checkTransformCycle(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
+  const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await expect(scene).toHaveAttribute("data-vehicle", id);
+  await expect(scene).toHaveAttribute("data-finish", finishId);
+
+  const vehicleImage = await settled(page, scene);
+  annotate(testInfo, "vehículo: nonUniformRatio", nonUniformRatio(vehicleImage));
+  expect(nonUniformRatio(vehicleImage)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
+  await recordStateTransitions(scene);
+  await armAnimationCaptures(scene, FRAMES_BETWEEN_ANIMATION_CAPTURES, MIN_ANIMATION_CAPTURE_SEPARATION_MS);
+  await page.getByRole("button", { name: "Transformar" }).click();
+  const during = await readAnimationCaptures(page, STATE_TIMEOUT);
+  testInfo.annotations.push({
+    type: "capturas durante la ida (inicio y fin de cada una, ms desde el comienzo)",
+    description: during.timesMs.map((t) => t.toFixed(0)).join(" / "),
+  });
+  expect(during.states).toEqual(["transforming", "transforming"]);
+  annotate(testInfo, "durante la transformación: diffRatio", diffRatio(during.first, during.second));
+  expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
+
+  await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+  const robot = await settled(page, scene);
+  annotate(testInfo, "robot: nonUniformRatio", nonUniformRatio(robot));
+  annotate(testInfo, "vehículo frente a robot: diffRatio", diffRatio(vehicleImage, robot));
+  expect(nonUniformRatio(robot)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
+  expect(diffRatio(vehicleImage, robot)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
+
+  await page.getByRole("button", { name: "Volver" }).click();
+  await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
+  expect(statesOnly(await readStateTransitions(page))).toEqual(["transforming", "robot", "reverting", "vehicle"]);
+  await expect(scene).toHaveAttribute("data-vehicle", id);
+
+  // Misma cámara (encuadre fijo del diagnóstico): tras la vuelta el deslizador ya está en 0 y
+  // rellenarlo con 0 no lo mueve; el primer paso es 1, que fija el encuadre.
+  const robotSameCamera = await seek(page, scene, "1");
+  const vehicleSameCamera = await seek(page, scene, "0");
+  const assembled = await seek(page, scene, EYES_OFF_PROGRESS);
+  annotate(testInfo, "misma cámara, vehículo frente a robot: diffRatio", diffRatio(vehicleSameCamera, robotSameCamera));
+  annotate(testInfo, "misma cámara y ojos apagados, vehículo frente a robot montado: diffRatio", diffRatio(vehicleSameCamera, assembled));
+  expect(diffRatio(vehicleSameCamera, robotSameCamera)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
+  expect(diffRatio(vehicleSameCamera, assembled)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
+}
+
+/** Cambia una zona a un color muy distinto del actual y devuelve el cambio medido en el lienzo. */
+async function changeZone(page: Page, scene: Locator, zone: ZoneId, label: string, before: RgbaImage) {
+  const index = ZONE_INDEX[zone];
+  const colors = await readColors(scene);
+  const next = farthestColor(colors[index] ?? "#000000");
+  await typeHex(page, label, next);
+  const expected = [...colors];
+  expected[index] = next;
+  await expect(scene).toHaveAttribute("data-colors", expected.join(","));
+  const after = await settled(page, scene);
+  return { after, change: diffRatio(before, after), color: next };
+}
+
+/**
+ * CA5: con un vehículo y un acabado, cada una de las cuatro zonas cambia
+ * `data-colors` y el lienzo como vehículo, y Luces también como robot.
+ */
+export async function checkZoneColors(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
+  const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await expect(scene).toHaveAttribute("data-vehicle", id);
+  await openColorEditor(page);
+  let previous = await settled(page, scene);
+
+  // Control: sin cambiar nada, dos capturas quietas apenas difieren (el umbral no es ruido).
+  await waitForAnimationFrames(page, FRAMES_AFTER_SEEK);
+  const noise = diffRatio(previous, await settled(page, scene));
+  annotate(testInfo, "control sin cambios: diffRatio", noise);
+  expect(noise).toBeLessThanOrEqual(MAX_NOISE_DIFF_RATIO);
+
+  for (const zone of ZONES) {
+    const { after, change, color } = await changeZone(page, scene, zone.id, zone.label, previous);
+    annotate(testInfo, `vehículo · ${zone.label} → ${color}: diffRatio`, change);
+    expect(change, `${id} · ${finishId} · ${zone.label}`).toBeGreaterThan(MIN_ZONE_DIFF_RATIO);
+    previous = after;
+  }
+
+  // Robot (pose fijada con el deslizador de diagnóstico): la zona Luces tiñe los ojos y las luces.
+  await page.getByRole("slider", PROGRESS_SLIDER).fill("1");
+  await expect(scene).toHaveAttribute("data-transform-state", "robot");
+  await waitForAnimationFrames(page, FRAMES_AFTER_SEEK);
+  const robot = await settled(page, scene);
+  const { change, color } = await changeZone(page, scene, "lights", "Luces", robot);
+  annotate(testInfo, `robot · Luces → ${color}: diffRatio`, change);
+  expect(change, `${id} · ${finishId} · robot · Luces`).toBeGreaterThan(MIN_ZONE_DIFF_RATIO);
+}
+
+export interface ScreenBounds {
+  readonly top: number;
+  readonly bottom: number;
+}
+
+/** Caja del rig en pantalla que publica el diagnóstico: espera a que se repita igual dos veces seguidas. */
+export async function readRigBounds(page: Page): Promise<ScreenBounds> {
+  const element = page.getByTestId("rig-bounds");
+  let previous = "";
+  let latest = "";
+  await expect
+    .poll(
+      async () => {
+        previous = latest;
+        latest = `${await element.getAttribute("data-top")},${await element.getAttribute("data-bottom")}`;
+        return latest === previous && !latest.includes("null");
+      },
+      { timeout: 30_000, intervals: [500] },
+    )
+    .toBe(true);
+  const [top, bottom] = latest.split(",").map(Number);
+  return { top: top ?? NaN, bottom: bottom ?? NaN };
+}
+
+/**
+ * CA7: en el perfil de móvil, transforma y vuelve con toques, con la calidad
+ * reducida, y el robot termina entero dentro del lienzo por arriba (caja del
+ * rig proyectada con la cámara final del ritmo épico).
+ */
+export async function checkMobileCycle(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
+  const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await expect(scene).toHaveAttribute("data-vehicle", id);
+  await expect(scene).toHaveAttribute("data-finish", finishId);
+  await expect(scene).toHaveAttribute("data-quality", "low");
+
+  await recordStateTransitions(scene);
+  await page.getByRole("button", { name: "Transformar" }).tap();
+  await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
+
+  const bounds = await readRigBounds(page);
+  testInfo.annotations.push({ type: "robot en pantalla (arriba · abajo)", description: `${bounds.top} · ${bounds.bottom}` });
+  expect(bounds.top).toBeGreaterThan(MIN_TOP_MARGIN);
+  expect(bounds.bottom).toBeGreaterThan(bounds.top);
+
+  await page.getByRole("button", { name: "Volver" }).tap();
+  await expect(scene).toHaveAttribute("data-transform-state", "vehicle", { timeout: STATE_TIMEOUT });
+  expect(statesOnly(await readStateTransitions(page))).toEqual(["transforming", "robot", "reverting", "vehicle"]);
+  await annotateCycle(page, testInfo);
+  await expect(scene).toHaveAttribute("data-vehicle", id);
+}

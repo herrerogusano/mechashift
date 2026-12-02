@@ -197,7 +197,11 @@ export class SceneDirector {
       start: (target) => {
         this.cameraPath =
           target === 1 && !this.controller.reducedMotion
-            ? createEpicCameraPath({ position: toVec3(camera.position), target: toVec3(controls.target) })
+            ? createEpicCameraPath(
+                { position: toVec3(camera.position), target: toVec3(controls.target) },
+                EPIC_RHYTHM,
+                this.runtime?.rig.cameraScale ?? 1,
+              )
             : null;
       },
       complete: (target) => {
