@@ -333,19 +333,50 @@ const SIDE_PARTS: readonly PartInput[] = [
  */
 export const BIKE_HEAD_PART_IDS = ["head", "mudguard", "windscreen", "wheelF"] as const;
 
+/**
+ * Las poses de robot de arriba están escritas con las piernas largas; todo el
+ * robot salvo los pies baja esta altura. Así las piernas quedan más cortas
+ * respecto al torso y el tobillo (la abrazadera de la horquilla) entra en el
+ * pie como en una bota, en lugar de quedar en el aire.
+ */
+export const BIKE_LEG_TRIM = 0.18;
+const FOOT_BASE_ID = "bellyPan";
+
+function trimLegs(part: RigPart): RigPart {
+  if (part.baseId === FOOT_BASE_ID) return part;
+  const [x, y, z] = part.robot.position;
+  return { ...part, robot: { ...part.robot, position: [x, y - BIKE_LEG_TRIM, z] } };
+}
+
+/**
+ * Articulaciones del robot que deben tocarse, de arriba abajo: cadera (motor →
+ * muslo), rodilla (muslo → horquilla) y tobillo (horquilla → pie), en los dos
+ * lados. Las comprueba `bike.test.ts` con las cajas de las piezas.
+ */
+export const BIKE_LEG_JOINTS: readonly (readonly [upper: string, lower: string, name: string])[] = (["R", "L"] as const).flatMap(
+  (side) =>
+    [
+      ["engine", `lowerFairing${side}`, `cadera ${side}`],
+      [`lowerFairing${side}`, `fork${side}`, `rodilla ${side}`],
+      [`fork${side}`, `${FOOT_BASE_ID}${side}`, `tobillo ${side}`],
+    ] as const,
+);
+
 export const BIKE_RIG: Rig = {
   id: "bike",
-  parts: [...CENTER_PARTS, ...buildSideParts(SIDE_PARTS)],
+  parts: [...CENTER_PARTS, ...buildSideParts(SIDE_PARTS)].map(trimLegs),
   headPartId: "head",
   wheelPartIds: ["wheelF", "wheelR"],
   handPartIds: ["gripR", "gripL"],
-  lockJoints: [
-    [0.6, 3.5, 0],
-    [-0.6, 3.5, 0],
-    [0.27, 2.2, 0],
-    [-0.27, 2.2, 0],
-    [0, 3.72, 0],
-    [0.26, 1.5, 0.12],
-    [-0.26, 1.5, 0.12],
-  ],
+  lockJoints: (
+    [
+      [0.6, 3.5, 0],
+      [-0.6, 3.5, 0],
+      [0.27, 2.2, 0],
+      [-0.27, 2.2, 0],
+      [0, 3.72, 0],
+      [0.26, 1.5, 0.12],
+      [-0.26, 1.5, 0.12],
+    ] as const
+  ).map(([x, y, z]) => [x, y - BIKE_LEG_TRIM, z] as const),
 };

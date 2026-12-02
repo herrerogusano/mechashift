@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { power2InOut } from "@/lib/easing";
 import { EPIC_RHYTHM } from "@/lib/rhythm/epic";
 
-import { BIKE_HEAD_PART_IDS, BIKE_RIG } from "./bike";
+import { BIKE_HEAD_PART_IDS, BIKE_LEG_JOINTS, BIKE_RIG } from "./bike";
+import { partBounds, partById, verticalJoint } from "./contact";
 import { poseAt } from "./pose";
 import { COLOR_SLOTS, type PartPose } from "./types";
 
@@ -17,6 +18,10 @@ const SLOW_FROM = EPIC_RHYTHM.slowMotion.from;
 const SLOW_TO = EPIC_RHYTHM.slowMotion.to;
 /** Altura máxima del robot (la del coche, con margen): el encuadre de robot es el mismo. */
 const MAX_ROBOT_HEIGHT = 4.6;
+/** Hueco máximo admitido en una articulación del robot. */
+const JOINT_TOLERANCE = 0.02;
+/** Lo que una pieza puede meterse en la de abajo (el tobillo entra en el pie como en una bota). */
+const MAX_JOINT_OVERLAP = 0.2;
 
 function poseValues(pose: PartPose): number[] {
   return [...pose.position, ...pose.rotation, pose.scale];
@@ -165,6 +170,26 @@ describe("rig de la moto", () => {
     expect(Math.abs((headlight?.robot.position[1] ?? 0) - (chest?.robot.position[1] ?? 0))).toBeLessThan(0.3);
     const top = Math.max(...BIKE_RIG.parts.map((p) => p.robot.position[1]));
     expect(top).toBeLessThan(MAX_ROBOT_HEIGHT);
+  });
+
+  describe("articulaciones de las piernas del robot (cajas de las piezas en pose de robot)", () => {
+    it.each(BIKE_LEG_JOINTS.map(([upper, lower, name]) => [name, upper, lower] as const))(
+      "%s: la pieza de arriba apoya en la de abajo, sin hueco",
+      (_name, upperId, lowerId) => {
+        const joint = verticalJoint(partBounds(partById(BIKE_RIG.parts, upperId)), partBounds(partById(BIKE_RIG.parts, lowerId)));
+        // Una sobre otra vistas desde arriba, con el borde inferior de la de arriba como mucho a
+        // JOINT_TOLERANCE del superior de la de abajo, y sin meterse una en otra más de MAX_JOINT_OVERLAP.
+        expect(joint.overlapsInPlan).toBe(true);
+        expect(joint.gap).toBeLessThanOrEqual(JOINT_TOLERANCE);
+        expect(joint.gap).toBeGreaterThanOrEqual(-MAX_JOINT_OVERLAP);
+      },
+    );
+
+    it("cubre cadera, rodilla y tobillo en los dos lados", () => {
+      expect(BIKE_LEG_JOINTS.map(([, , name]) => name).sort()).toEqual(
+        ["cadera L", "cadera R", "rodilla L", "rodilla R", "tobillo L", "tobillo R"],
+      );
+    });
   });
 
   it("refleja las piezas laterales en el plano X = 0", () => {

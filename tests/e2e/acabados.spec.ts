@@ -149,7 +149,10 @@ test.describe("acabados", () => {
       expect(nonUniformRatio(robot)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
       expect(diffRatio(vehicle, robot)).toBeGreaterThan(MIN_STATE_DIFF_RATIO);
 
-      // Misma cámara (encuadre fijo del diagnóstico): robot, vehículo y otra vez robot.
+      // Misma cámara (encuadre fijo del diagnóstico): robot, vehículo y otra vez robot. Tras la ida
+      // el deslizador ya está en 1 y rellenarlo con 1 no lo mueve: primero se lleva a 0 para que
+      // todas las capturas siguientes usen el encuadre fijo, no la cámara final de la ida.
+      await seek(page, scene, "0");
       const robotFirst = await seek(page, scene, "1");
       const vehicleSameCamera = await seek(page, scene, "0");
       const robotAgain = await seek(page, scene, "1");
