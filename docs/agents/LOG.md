@@ -11,3 +11,4 @@
 | 2026-12-02 | 03 · interfaz | 2 | PASS | [03-r2](reviews/03-r2.md) (prueba intermitente detectada por el CI de la PR) |
 | 2026-12-02 | 04 · Supabase y hangar | 1 | FAIL | [04-r1](reviews/04-r1.md) |
 | 2026-12-02 | 04 · Supabase y hangar | 2 | PASS | [04-r2](reviews/04-r2.md) |
+| 2026-12-02 | 05a · moto | 1 | FAIL | [05a-r1](reviews/05a-r1.md) |
