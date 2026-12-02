@@ -56,7 +56,7 @@ Develop debe cumplir todas. Cada una lleva el comando o el método de verificaci
 
 - `gitleaks detect --redact` sin hallazgos en todo el historial.
 - `.env*` ignorado por git (`git check-ignore .env.local`).
-- Ninguna `sb_secret_`, `service_role` ni token JWT en el repositorio ni en el bundle de cliente: `git grep -n -E "sb_secret_|service_role|eyJhbGciOi" -- . ':!.claude/agents/' ':!docs/agents/reviews/'` y la misma búsqueda sobre `.next/static` tras el build, sin resultados. Se excluyen las instrucciones de los agentes y los informes de revisión porque enuncian o citan la propia regla; gitleaks sigue cubriéndolos.
+- Ninguna clave secreta de Supabase (`sb_secret_` seguido de su valor), `service_role` ni token JWT en el repositorio ni en el bundle de cliente: `git grep -n -E "sb_secret_[A-Za-z0-9_-]{8,}|service_role|eyJhbGciOi" -- . ':!.claude/agents/' ':!docs/agents/reviews/' ':!docs/agents/tasks/'` y la misma búsqueda sobre `.next/static` tras el build, sin resultados. Se excluyen las instrucciones de los agentes, las tareas y los informes de revisión porque enuncian o citan la propia regla; gitleaks sigue cubriéndolos. El prefijo `sb_secret_` suelto aparece en el código de `@supabase/supabase-js` (lo usa para reconocer el tipo de clave) y no es una clave.
 
 ### G7 — Seguridad de datos
 

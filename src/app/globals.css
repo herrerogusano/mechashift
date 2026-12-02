@@ -628,8 +628,647 @@ body {
   top: calc(var(--hud-safe-top) + 140px);
 }
 
+/*
+ * Hangar, navegación e inicio de sesión: maqueta 05, vistas «Garaje» y «Login».
+ */
+
+/* Navegación de la cabecera (Taller · Hangar · Entrar/Salir) y menú ☰ en móvil. */
+.hud-navwrap {
+  position: relative;
+  pointer-events: auto;
+}
+
+.hud-nav {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+}
+
+.hud-nav button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font-size: 14px;
+  color: var(--hud-mut);
+}
+
+.hud-nav button[aria-current="page"],
+.hud-nav button.is-active {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+/* Con «Entrar» marcado (ventana abierta), la vista actual deja de resaltarse, como en la maqueta. */
+.hud-nav:has(.is-active) button[aria-current="page"]:not(.is-active) {
+  background: none;
+  color: var(--hud-mut);
+}
+
+.hud-menu {
+  display: none;
+}
+
+/* Botón «＋ Guardar» del dock. */
+.hud-save {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 64px;
+  height: 60px;
+  padding: 0;
+  border: 1px solid var(--hud-line);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.hud-save small {
+  font: 500 9px var(--font-mono), ui-monospace, monospace;
+  color: var(--hud-mut);
+}
+
+/* Con el hangar abierto, la escena queda detrás, desenfocada y oscurecida. */
+.hud-canvas {
+  transition:
+    filter 0.3s ease,
+    transform 0.3s ease;
+}
+
+.hud-stage[data-view="hangar"] .hud-canvas,
+.hud-stage[data-dialog] .hud-canvas {
+  filter: blur(8px) brightness(0.4);
+  transform: scale(1.1);
+}
+
+/* Con una ventana abierta (maqueta 05, «Login»), solo quedan la cabecera y la ventana. */
+.hud-stage[data-dialog] :is(.hud-tele, .hud-tools, .hud-bottom > *, .hud-hint, .hud-toast) {
+  visibility: hidden;
+}
+
+/* Avisos (guardado, cargado, borrado, sesión). */
+.hud-toast {
+  position: absolute;
+  left: 50%;
+  /* Entre el logotipo y la navegación de la cabecera. */
+  top: calc(var(--hud-safe-top) + 24px);
+  z-index: 6;
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: var(--hud-glass);
+  border: 1px solid var(--hud-line);
+  font-size: 14px;
+  transform: translate(-50%, -6px);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.hud-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* Panel del hangar. */
+.hud-panel {
+  position: absolute;
+  inset: calc(var(--hud-safe-top) + 90px) 28px calc(var(--hud-safe-bottom) + 28px);
+  padding: 24px 26px;
+  border-radius: 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.hud-panel-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.hud-panel-head h2:focus {
+  /* Recibe el foco por programa al abrir el hangar (no está en el orden de tabulación). */
+  outline: none;
+  box-shadow: none;
+}
+
+.hud-panel-head h2 {
+  margin: 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.hud-panel-head p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--hud-mut);
+}
+
+.hud-panel-head .hud-panel-count {
+  flex: none;
+  margin: 0;
+  font: 700 30px var(--font-mono), ui-monospace, monospace;
+  color: var(--accent-text);
+}
+
+.hud-panel-count small {
+  font-size: 16px;
+  color: var(--hud-mut);
+}
+
+.hud-slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hud-slot {
+  position: relative;
+  display: grid;
+  min-height: 196px;
+  border-radius: 18px;
+}
+
+.hud-slot-num {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  z-index: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  font: 700 11px var(--font-mono), ui-monospace, monospace;
+  color: #ffffff;
+}
+
+.hud-slot-next {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  border: 1px dashed var(--hud-line);
+  border-radius: 18px;
+}
+
+.hud-slot-next h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--hud-mut);
+}
+
+.hud-slot-next p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--hud-mut);
+}
+
+/* Huecos libres: más tenues que el resto, pero con contraste suficiente para leerse. */
+.hud-slot-free {
+  display: grid;
+  place-items: center;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  font: 500 11px var(--font-mono), ui-monospace, monospace;
+  color: rgba(255, 255, 255, 0.56);
+}
+
+.hud-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hud-line);
+}
+
+.hud-card[data-active] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.hud-thumb {
+  display: grid;
+  place-items: center;
+  height: 104px;
+  overflow: hidden;
+}
+
+.hud-thumb-icon {
+  width: 72%;
+  height: auto;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.35));
+}
+
+.hud-card-meta {
+  flex: 1;
+  padding: 10px 12px 2px;
+}
+
+.hud-card-meta h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.hud-card-sub {
+  margin: 2px 0 6px;
+  font-size: 12px;
+  color: var(--hud-mut);
+}
+
+.hud-card-badge {
+  color: var(--accent-text);
+}
+
+.hud-dots {
+  display: flex;
+  gap: 4px;
+}
+
+.hud-dots i {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+
+.hud-card-count {
+  margin: 6px 0 0;
+  font: 500 11px var(--font-mono), ui-monospace, monospace;
+  color: var(--hud-mut);
+}
+
+.hud-card-acts {
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 12px;
+}
+
+.hud-card-acts button {
+  flex: 1;
+  padding: 7px;
+  border: 1px solid var(--hud-line);
+  border-radius: 10px;
+  background: none;
+  font-size: 12px;
+}
+
+.hud-card-acts .hud-act-load {
+  border: 0;
+  background: #ffffff;
+  color: #111111;
+}
+
+.hud-card-acts [aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Ventanas modales: inicio de sesión, guardar y confirmar el borrado. */
+.hud-modal {
+  position: fixed;
+  inset: 0;
+  width: min(400px, calc(100vw - 24px));
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 30px;
+  overflow-y: auto;
+  border-radius: 28px;
+  color: var(--hud-fg);
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+  user-select: none;
+}
+
+/* Más opaco que el cristal de los paneles: el formulario no compite con la interfaz de detrás. */
+.hud-modal.hud-glass,
+.hud-nav.is-open {
+  background: rgba(14, 16, 22, 0.94);
+}
+
+/* La escena ya se oscurece y desenfoca por debajo; el fondo solo atenúa un poco la cabecera. */
+.hud-modal::backdrop {
+  background: rgba(5, 6, 9, 0.25);
+}
+
+.hud-modal h2 {
+  margin: 0 0 4px;
+  padding-right: 32px;
+  font-size: 28px;
+  line-height: 1.15;
+}
+
+.hud-modal > p,
+.hud-save-summary {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--hud-mut);
+}
+
+.hud-save-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-modal-close {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--hud-mut);
+}
+
+.hud-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.hud-tabs button {
+  flex: 1;
+  padding: 9px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 14px;
+  color: var(--hud-mut);
+}
+
+.hud-tabs button[aria-selected="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.hud-field {
+  margin-bottom: 14px;
+}
+
+.hud-field label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--hud-mut);
+}
+
+.hud-field input {
+  width: 100%;
+  padding: 13px 14px;
+  border: 1px solid var(--hud-line);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.35);
+  color: #ffffff;
+  font: inherit;
+  font-size: 16px;
+  user-select: text;
+}
+
+.hud-field input[aria-invalid="true"] {
+  border-color: #ff8f8f;
+}
+
+.hud-field-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--hud-mut);
+}
+
+.hud-field-hint .is-over {
+  color: #ffb3b3;
+}
+
+.hud-field-error,
+.hud-form-error {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffb3b3;
+}
+
+.hud-form-error {
+  margin: 0 0 10px;
+}
+
+.hud-panel-head .hud-form-error {
+  margin-top: 8px;
+  color: #ffb3b3;
+}
+
+.hud-btn-primary {
+  width: 100%;
+  margin-top: 6px;
+  padding: 15px;
+  border: 0;
+  border-radius: 16px;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--accent-ink) !important;
+  background: var(--accent);
+}
+
+.hud-btn-secondary,
+.hud-btn-danger {
+  flex: 1;
+  padding: 13px;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.hud-btn-secondary {
+  border: 1px solid var(--hud-line);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hud-btn-danger {
+  border: 0;
+  background: #c62828;
+  color: #ffffff;
+}
+
+.hud-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.hud-modal-actions .hud-btn-primary {
+  flex: 1;
+  width: auto;
+  margin-top: 0;
+  padding: 13px;
+  font-size: 15px;
+}
+
+[aria-disabled="true"].hud-btn-primary,
+[aria-disabled="true"].hud-btn-danger {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.hud-btn-inline {
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent-text) !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hud-note {
+  margin: 14px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--hud-mut);
+}
+
+/* Sin sitio a la derecha del dock (que ahora incluye Guardar), la pista sube por encima. */
+@media (max-width: 1400px) {
+  .hud-hint {
+    bottom: calc(var(--hud-safe-bottom) + 108px);
+  }
+}
+
+@media (max-width: 1100px) {
+  .hud-slots {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .hud-slots {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Móvil (maqueta 05, vista «Móvil»): telemetría en fila, vehículo y dock apilados abajo. */
 @media (max-width: 720px) {
+  .hud-menu {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 14px;
+  }
+
+  .hud-nav {
+    display: none;
+  }
+
+  .hud-nav.is-open {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 7;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 180px;
+    padding: 6px;
+    border-radius: 18px;
+  }
+
+  .hud-nav.is-open button {
+    justify-content: flex-start;
+    padding: 12px 14px;
+    border-radius: 12px;
+    font-size: 15px;
+  }
+
+  .hud-save {
+    width: 56px;
+    height: 52px;
+  }
+
+  .hud-save small {
+    display: none;
+  }
+
+  .hud-toast {
+    top: calc(var(--hud-safe-top) + 72px);
+  }
+
+  .hud-panel {
+    inset: calc(var(--hud-safe-top) + 72px) 12px calc(var(--hud-safe-bottom) + 12px);
+    padding: 16px;
+    border-radius: 24px;
+  }
+
+  .hud-panel-head h2 {
+    font-size: 24px;
+  }
+
+  .hud-panel-head .hud-panel-count {
+    font-size: 22px;
+  }
+
+  .hud-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hud-slot {
+    min-height: 130px;
+  }
+
+  .hud-thumb {
+    height: 84px;
+  }
+
+  .hud-card-meta {
+    padding: 8px 10px 0;
+  }
+
+  .hud-card-meta h3 {
+    font-size: 15px;
+  }
+
+  .hud-card-acts {
+    padding: 8px 10px 10px;
+  }
+
+  .hud-card-acts button {
+    padding: 9px 4px;
+  }
+
+  /* En móvil, hoja inferior a lo ancho (maqueta 05, «Login» en móvil). */
+  .hud-modal {
+    inset: auto 12px calc(var(--hud-safe-bottom) + 24px);
+    width: auto;
+    margin: 0;
+    padding: 24px 20px;
+  }
+
   .hud-key,
   .hud-hint,
   .hud-veh-num,
@@ -642,9 +1281,10 @@ body {
     padding: calc(var(--hud-safe-top) + 18px) 18px 12px;
   }
 
+  /* El sonido, a la izquierda del menú ☰ de la cabecera. */
   .hud-tools {
     top: calc(var(--hud-safe-top) + 18px);
-    right: 18px;
+    right: 66px;
   }
 
   .hud-chip.hud-sound {

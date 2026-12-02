@@ -27,10 +27,14 @@ describe("mapa de atajos", () => {
     expect(shortcutFor(key(" ", "Space"))).toEqual({ kind: "transform" });
   });
 
-  it("G queda reservada para el hangar y no hace nada; 0, 5–9 y otras letras tampoco", () => {
+  it("G (mayúscula o minúscula) abre o cierra el hangar", () => {
+    expect(shortcutFor(key("g", "KeyG"))).toEqual({ kind: "toggle-hangar" });
+    expect(shortcutFor(key("G", "KeyG"))).toEqual({ kind: "toggle-hangar" });
+    expect(shortcutFor(key("g", "KeyG", { ctrlKey: true }))).toBeNull();
+  });
+
+  it("0, 5–9 y otras letras no son atajos", () => {
     for (const [k, code] of [
-      ["g", "KeyG"],
-      ["G", "KeyG"],
       ["0", "Digit0"],
       ["5", "Digit5"],
       ["9", "Numpad9"],
@@ -49,7 +53,12 @@ describe("mapa de atajos", () => {
 
   it("los campos de texto y de color bloquean todos los atajos; los botones solo la barra espaciadora", () => {
     expect(TYPING_SELECTOR).toContain("input");
-    for (const action of [{ kind: "vehicle", index: 0 }, { kind: "next-finish" }, { kind: "toggle-sound" }] as const) {
+    for (const action of [
+      { kind: "vehicle", index: 0 },
+      { kind: "next-finish" },
+      { kind: "toggle-sound" },
+      { kind: "toggle-hangar" },
+    ] as const) {
       expect(blockingSelectorFor(action)).toBe(TYPING_SELECTOR);
     }
     expect(blockingSelectorFor({ kind: "transform" })).toContain(TYPING_SELECTOR);

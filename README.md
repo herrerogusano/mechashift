@@ -2,7 +2,7 @@
 
 Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o caza), le aplicas un acabado y unos colores y lo transformas en un robot en 3D con una animación cinematográfica. Con sesión iniciada puedes guardar tus combinaciones en un hangar personal.
 
-> Versión en desarrollo: de momento la página principal muestra el coche y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría y sonido. El hangar, la moto, el camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
+> Versión en desarrollo: de momento la página principal muestra el coche y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría, sonido y el hangar con sesión (Supabase). La moto, el camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
 
 ## Pantalla principal
 
@@ -14,11 +14,13 @@ Estudio 3D a pantalla completa con paneles de cristal neutro (maqueta `docs/desi
 | Acabado (siete opciones) | **A** (siguiente) | Cambia el acabado en vivo, como vehículo o como robot. Bloqueado mientras las piezas se mueven. Las flechas recorren las opciones. |
 | Colores (Carrocería, Detalles, Acento, Luces) | — | Abre el editor: selector de color y campo hexadecimal por zona (6 dígitos, mayúsculas o minúsculas, con o sin `#`; uno inválido no se aplica y muestra un error) y ocho paletas rápidas (Atardecer, Medianoche, Bosque, Polar, Lava, Pista, Arena y Ciber). Los cambios se ven en vivo, también durante la transformación. Al cambiar de acabado se vuelve a sus colores por defecto. |
 | Transformar / Volver | barra espaciadora | Transforma en robot o vuelve a vehículo. |
+| Hangar | **G** | Abre el hangar y vuelve al taller (ver [Hangar](#hangar)). |
+| ＋ Guardar | — | Guarda la combinación actual en el hangar. Sin sesión abre «Entra en tu hangar». |
 | Sonido | **M** | Sonido sintetizado con Web Audio (sin archivos de audio): servos y encaje al ritmo de la transformación, aterrizaje al volver y un aviso al cambiar de acabado. Desactivado al cargar; el `AudioContext` se crea al activarlo. |
 
-Los atajos no actúan mientras el foco está en un campo de texto o en un selector de color. La **G** queda reservada para el hangar. La telemetría muestra el estado (Vehículo, Transformando, Robot, Volviendo; anunciado a los lectores de pantalla), las transformaciones completas de la sesión y el acabado.
+Los atajos no actúan mientras el foco está en un campo de texto o en un selector de color, ni detrás de una ventana modal; en el hangar solo actúa la **G**. La telemetría muestra el estado (Vehículo, Transformando, Robot, Volviendo; anunciado a los lectores de pantalla), las transformaciones completas de la sesión y el acabado.
 
-El contenedor de la escena expone para las pruebas `data-transform-state`, `data-vehicle`, `data-finish`, `data-colors` (los cuatro hexadecimales `#RRGGBB` separados por comas, en el orden de las zonas) y `data-sound` (`on` u `off`), y la variable CSS `--accent`.
+El contenedor de la escena expone para las pruebas `data-transform-state`, `data-vehicle`, `data-finish`, `data-colors` (los cuatro hexadecimales `#RRGGBB` separados por comas, en el orden de las zonas), `data-sound` (`on` u `off`), `data-view` (`workshop` o `hangar`), `data-garage` (`unavailable`, `loading`, `signed-out` o `signed-in`) y `data-garage-active` (id del vehículo del hangar cargado), y la variable CSS `--accent`.
 
 Fuentes de la maqueta (Space Grotesk, Inter y JetBrains Mono) servidas por la propia aplicación desde los paquetes de Fontsource con `next/font/local`: ni el build ni la página dependen de red.
 
@@ -48,6 +50,26 @@ Siete acabados: low-poly plano, metálico pulido, cel-shading de cómic, neón s
 - La transformación dura siempre lo mismo en tiempo real (unos 3,6 s de ida y 1,8 s de vuelta), aunque el dispositivo dibuje pocos fotogramas por segundo: si hace falta, salta fotogramas en lugar de estirarse. Para ello se desactiva el suavizado de retrasos de GSAP (`gsap.ticker.lagSmoothing(0)`).
 - El contenedor de la escena expone `data-finish` (acabado activo), `data-finish-ready` (`true` cuando la GPU ha dibujado su primer fotograma) y `data-quality` (`high` o `low`).
 
+## Hangar
+
+Con sesión iniciada se guardan hasta 20 combinaciones (vehículo, acabado, colores y nombre) con su contador de transformaciones. Sin sesión se puede usar todo salvo guardar. Maqueta 05, vistas «Garaje» y «Login».
+
+- **Cabecera**: Taller, Hangar (**G**) y Entrar o Salir. En móvil se pliegan en el menú ☰, junto al botón de sonido.
+- **Entrar / Crear cuenta**: correo y contraseña (al crear cuenta, al menos 6 caracteres); el registro entra directamente, sin confirmación por correo. Errores en español (credenciales incorrectas, correo ya registrado, contraseña corta, red).
+- **Guardar** («＋» del dock): pide un nombre de 1 a 40 caracteres (se recortan los espacios; se cuentan caracteres, no bytes). Con 20 vehículos muestra el error del límite.
+- **Hangar**: contador «NN / 20» y 20 huecos numerados por orden de creación. Cada tarjeta muestra la miniatura, el nombre, «Vehículo · Acabado», los cuatro colores y «Transformado N veces». **Cargar** aplica el vehículo, el acabado y después los colores guardados, y vuelve al taller; **Borrar** pide confirmación.
+- **Miniaturas**: son la silueta vectorial del vehículo pintada con sus cuatro colores sobre el fondo del acabado. No se capturan del lienzo ni se suben imágenes a Supabase: no cuestan almacenamiento, no dependen de la GPU y se ven igual en todos los dispositivos.
+- **Contador**: al completar una transformación de un vehículo cargado del hangar (o recién guardado) se llama a `increment_transform` y se actualiza la tarjeta. Solo cuenta si el taller muestra exactamente esa combinación: si se cambia el acabado o un color, deja de contar.
+- **Sin configuración de Supabase** (por ejemplo, en el CI) la aplicación compila y funciona igual; Entrar y Guardar muestran el aviso «Hangar no disponible».
+
+### Supabase
+
+- Solo variables públicas: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (clave publicable). Nunca la clave secreta.
+- Clientes con `@supabase/ssr` (`src/lib/supabase/`): el del navegador (sesión en cookies), el de servidor (`createServerSupabase`, para Server Components, Server Functions y Route Handlers; hoy la página no lo necesita porque es estática y todo el acceso a datos va del navegador a Supabase con RLS) y el `proxy` de Next 16 (`src/proxy.ts`), que refresca la sesión con `getClaims()` en cada navegación con cookie de sesión. En el servidor nunca se autoriza con `getSession()`.
+- Migración `supabase/migrations/20261202083231_garage_vehicles.sql`: tabla `public.garage_vehicles` con RLS y cuatro políticas (`to authenticated`, `(select auth.uid()) = user_id`), permisos explícitos (nada para `anon`), trigger de 20 vehículos por usuario seguro frente a inserciones simultáneas (error `MS020` / `garage_limit_reached`) y RPC `increment_transform(vehicle_id)` con `security invoker`. Ninguna función `security definer`.
+- **Riesgo aceptado**: la tabla concede `update` a `authenticated`, así que un usuario puede cambiar el contador de sus propios vehículos con una llamada directa a la API. Solo afecta a sus datos; RLS impide tocar los de otros.
+- Prueba local de la migración con Docker: ver `supabase/tests/README.md`.
+
 ## Diagnóstico
 
 Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación, los ejes de cada pieza, los recursos de GPU vivos (geometrías, texturas y programas, para vigilar fugas al cambiar de acabado) y el coste del último fotograma (llamadas de dibujo y triángulos). Con `?debug=1&quality=low` o `&quality=high` se fuerza el nivel de calidad, para comparar el coste de los efectos. En este modo la cámara no gira sola, el robot no se balancea y el entorno no se anima (partículas, luces que laten, rejilla), de modo que las capturas solo dependen de las poses; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija, de modo que todas las poses se ven desde el mismo punto; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
@@ -60,7 +82,7 @@ Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformac
 
 ```bash
 npm ci
-cp .env.example .env.local   # variables públicas de Supabase; aún no se usan
+cp .env.example .env.local   # variables públicas de Supabase (sin ellas no hay hangar)
 npx playwright install chromium   # solo para las pruebas E2E
 ```
 
@@ -73,5 +95,6 @@ Desarrollo local: `npm run dev` y abre `http://localhost:3000`.
 | `npm run typecheck` | Comprueba los tipos con `tsc --noEmit`. |
 | `npm run lint` | ESLint sobre todo el proyecto, sin avisos permitidos (`--max-warnings=0`). |
 | `npm test` | Pruebas unitarias con Vitest (una sola ejecución). |
+| `npm run test:rls` | Prueba de RLS contra el proyecto real de Supabase con dos usuarios de prueba (Vitest, separada de `npm test`). Necesita `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL` y `RLS_USER_B_PASSWORD` en el entorno; si falta alguna, se omite y lo avisa. Borra los datos que crea (prefijo `RLS `). |
 | `npm run build` | Build de producción con `next build`. |
-| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. En el CI la suite se reparte en seis fragmentos (`--shard`) que se ejecutan en paralelo. |
+| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. El hangar se prueba en los dos: sin sesión siempre (`hangar-sin-sesion.spec.ts`) y con sesión (`hangar.spec.ts`) solo con las variables públicas de Supabase y `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`; si faltan, se omiten con un mensaje. Las pruebas con sesión borran lo que crean (prefijo `E2E `). Las variables se leen del entorno del proceso: el build las incluye si están definidas al construir. En local, si ya hay un servidor en el puerto 3100 se reutiliza tal cual, así que debe estar construido con las mismas variables que la prueba. En el CI la suite se reparte en ocho fragmentos (`--shard`) que se ejecutan en paralelo. |

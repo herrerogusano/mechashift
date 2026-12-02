@@ -95,9 +95,24 @@ test.describe("accesibilidad de la pantalla principal", () => {
     const errors = collectBrowserErrors(page);
     await openScene(page, "/", { stableFrames: false });
     await openColorEditor(page);
-    const controls = page.locator('button, [role="radio"], input');
+    // Solo los controles visibles: los ocultos con `display: none` (el menú ☰ en escritorio, la
+    // navegación plegada en móvil) no están en el árbol de accesibilidad y su nombre calculado es "".
+    const controls = page.locator('button, [role="radio"], input').filter({ visible: true });
     const count = await controls.count();
     expect(count).toBeGreaterThan(25);
+    const menu = page.getByRole("button", { name: "Menú" });
+    const nav = page.getByRole("navigation", { name: "Secciones" });
+    if (await menu.isVisible()) {
+      // En móvil, también las entradas del menú cuando se despliega.
+      await page.keyboard.press("Escape");
+      await menu.click();
+      for (const name of ["Taller", "Hangar", "Entrar"]) await expect(nav.getByRole("button", { name })).toBeVisible();
+      await menu.click();
+      await openColorEditor(page);
+    } else {
+      for (const name of ["Taller", "Hangar", "Entrar"]) await expect(nav.getByRole("button", { name })).toBeVisible();
+    }
+    await expect(page.getByRole("button", { name: "Guardar en el hangar" })).toBeVisible();
     for (let i = 0; i < count; i += 1) {
       await expect(controls.nth(i)).toHaveAccessibleName(/\S/);
     }
