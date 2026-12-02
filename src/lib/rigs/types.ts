@@ -9,7 +9,7 @@
 
 import type { Vec3 } from "@/lib/math";
 
-export type RigId = "car";
+export type RigId = "car" | "bike";
 
 /** Ranuras de color. Cada acabado define un material para cada una. */
 export const COLOR_SLOTS = [
@@ -92,6 +92,12 @@ export interface Rig {
   readonly parts: readonly RigPart[];
   /** Pieza que lleva los ojos; la luz de los ojos la sigue. */
   readonly headPartId: string;
+  /**
+   * Ruedas y manos del rig, para los efectos que salen de ellas estén donde
+   * estén (por ejemplo, el fuego del acabado infernal).
+   */
+  readonly wheelPartIds: readonly string[];
+  readonly handPartIds: readonly string[];
   /** Articulaciones del robot donde saltan chispas al encajar. */
   readonly lockJoints: readonly Vec3[];
 }

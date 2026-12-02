@@ -45,6 +45,18 @@ export function useFinishParam(): string | null {
   return useSyncExternalStore(noopSubscribe, getFinishParam, serverNull);
 }
 
+/** Parámetro del vehículo inicial: `?vehicle=<id>`. */
+export const VEHICLE_PARAM = "vehicle";
+
+function getVehicleParam(): string | null {
+  return new URLSearchParams(window.location.search).get(VEHICLE_PARAM);
+}
+
+/** Valor crudo de `?vehicle=` (`null` si falta o en el servidor). */
+export function useVehicleParam(): string | null {
+  return useSyncExternalStore(noopSubscribe, getVehicleParam, serverNull);
+}
+
 /** Diagnóstico: `?debug=1&quality=low|high` fuerza el nivel de calidad de los efectos. */
 export const QUALITY_PARAM = "quality";
 

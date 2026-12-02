@@ -18,10 +18,13 @@
  */
 
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
+  Mesh,
   PerspectiveCamera,
   PMREMGenerator,
+  Vector3,
   type Camera,
   type Group,
   type Object3D,
@@ -68,6 +71,18 @@ export interface DirectorFlags {
    */
   readonly debug: boolean;
   readonly reducedMotion: boolean;
+}
+
+/**
+ * Caja del rig en pantalla, en fracciones del lienzo: 0 es el borde superior
+ * (o izquierdo) y 1 el inferior (o derecho). Fuera de `[0, 1]`, el rig se sale
+ * del lienzo por ese lado.
+ */
+export interface ScreenBounds {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
 }
 
 export interface RenderContext {
@@ -186,6 +201,17 @@ export class SceneDirector {
             : null;
       },
       complete: (target) => {
+        // La línea de tiempo termina entre dos fotogramas: con pocos fotogramas por segundo el
+        // último dibujado puede quedar lejos de p = 1. La cámara épica termina siempre en su
+        // pose final (contrapicado frontal), no donde la dejó ese fotograma.
+        const path = this.cameraPath;
+        if (path && target === 1) {
+          const end = path(1);
+          controls.target.set(...end.target);
+          camera.position.set(...end.position);
+          camera.lookAt(controls.target);
+          this.prevFraming = framingFactor(1);
+        }
         this.cameraPath = null;
         if (target === 1) this.lockIn();
         else this.land();
@@ -281,6 +307,7 @@ export class SceneDirector {
       state,
       part: this.partLookup,
       partIds: runtime.partIds,
+      anchors: runtime.anchors,
       materials: runtime.materials,
     });
 
@@ -310,6 +337,45 @@ export class SceneDirector {
 
   dispose(): void {
     this.sparkGeometry.dispose();
+  }
+
+  private readonly boundsBox = new Box3();
+  private readonly boundsCorner = new Vector3();
+
+  /**
+   * Diagnóstico: caja del rig (todas sus mallas, sin la sacudida de cámara)
+   * proyectada en el lienzo. `null` si todavía no hay rig.
+   */
+  rigScreenBounds(camera: Camera): ScreenBounds | null {
+    const group = this.rigGroup;
+    if (!group) return null;
+    // Solo las mallas de las piezas: los ejes de diagnóstico no cuentan.
+    const box = this.boundsBox.makeEmpty();
+    group.updateWorldMatrix(true, true);
+    group.traverse((object) => {
+      if (object instanceof Mesh) box.expandByObject(object);
+    });
+    if (box.isEmpty()) return null;
+    camera.updateMatrixWorld();
+    let top = Infinity;
+    let bottom = -Infinity;
+    let left = Infinity;
+    let right = -Infinity;
+    for (let i = 0; i < 8; i += 1) {
+      const corner = this.boundsCorner.set(
+        i & 1 ? box.max.x : box.min.x,
+        i & 2 ? box.max.y : box.min.y,
+        i & 4 ? box.max.z : box.min.z,
+      );
+      corner.project(camera);
+      const x = (corner.x + 1) / 2;
+      const y = (1 - corner.y) / 2;
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+    }
+    return { top, bottom, left, right };
   }
 
   private applySize(gl: WebGLRenderer): void {

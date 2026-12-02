@@ -2,7 +2,7 @@
 
 Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o caza), le aplicas un acabado y unos colores y lo transformas en un robot en 3D con una animación cinematográfica. Con sesión iniciada puedes guardar tus combinaciones en un hangar personal.
 
-> Versión en desarrollo: de momento la página principal muestra el coche y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría, sonido y el hangar con sesión (Supabase). La moto, el camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
+> Versión en desarrollo: de momento la página principal muestra el coche y la moto y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría, sonido y el hangar con sesión (Supabase). El camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
 
 ## Pantalla principal
 
@@ -10,7 +10,7 @@ Estudio 3D a pantalla completa con paneles de cristal neutro (maqueta `docs/desi
 
 | Control | Atajo | Qué hace |
 |---|---|---|
-| Vehículo (Coche, Moto, Camión, Caza) | **1**–**4** | Elige el vehículo. De momento solo el coche: los demás aparecen desactivados («Próximamente») hasta que se registre su rig en `src/lib/vehicles.ts`. |
+| Vehículo (Coche, Moto, Camión, Caza) | **1**–**4** | Cambia el vehículo en vivo, como vehículo o como robot; bloqueado mientras las piezas se mueven (como el acabado). De momento coche y moto: el camión y el caza aparecen desactivados («Próximamente») hasta que se registre su rig en `src/lib/vehicles.ts`. `?vehicle=<id>` (`car` o `bike`) fija el vehículo inicial; uno desconocido o sin rig cae en el coche. |
 | Acabado (siete opciones) | **A** (siguiente) | Cambia el acabado en vivo, como vehículo o como robot. Bloqueado mientras las piezas se mueven. Las flechas recorren las opciones. |
 | Colores (Carrocería, Detalles, Acento, Luces) | — | Abre el editor: selector de color y campo hexadecimal por zona (6 dígitos, mayúsculas o minúsculas, con o sin `#`; uno inválido no se aplica y muestra un error) y ocho paletas rápidas (Atardecer, Medianoche, Bosque, Polar, Lava, Pista, Arena y Ciber). Los cambios se ven en vivo, también durante la transformación. Al cambiar de acabado se vuelve a sus colores por defecto. |
 | Transformar / Volver | barra espaciadora | Transforma en robot o vuelve a vehículo. |
@@ -39,6 +39,15 @@ La zona **Luces** tiñe siempre los ojos del robot (y su luz) y los faros y pilo
 | Infernal | Roca (las grietas incandescentes se mantienen) | Metal oscuro de los detalles | Brillo de la lava (cuernos, púas, llantas) sobre su base oscura | Faros, pilotos y ojos |
 
 Los colores se cambian sobre los materiales existentes (`MaterialSet.setColors`), sin crearlos de nuevo.
+
+## Vehículos
+
+Cada vehículo es un rig como datos (`src/lib/rigs/`): piezas con primitivas, ranura de color, pose de vehículo, pose de robot y ventana temporal. Cada acabado añade su kit de piezas decorativas por vehículo (`kits.car`, `kits.bike`).
+
+- **Coche** (`car.ts`): el de las referencias de diseño.
+- **Moto** (`bike.ts`): deportiva carenada que se convierte en un robot corredor, más esbelto que el del coche. El motor pasa a pelvis, el depósito a pecho con la cúpula y el faro en el centro, la horquilla invertida a gemelos, el carenado inferior a muslos, la quilla a pies, el basculante y los escapes a brazos, los semimanillares a puños, la rueda trasera a escudo del brazo derecho y la rueda delantera a un aro detrás de la cabeza. La cabeza, escondida como cuadro de mandos detrás de la cúpula, sube, gira hacia delante y enciende los ojos en el tramo lento del ritmo épico, con el parabrisas (cuello alto) y el guardabarros (cresta). El cuerpo está montado en 0,66 de progreso.
+
+Al cambiar de vehículo se liberan las geometrías y los materiales del rig anterior.
 
 ## Acabados
 
@@ -72,7 +81,7 @@ Con sesión iniciada se guardan hasta 20 combinaciones (vehículo, acabado, colo
 
 ## Diagnóstico
 
-Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación, los ejes de cada pieza, los recursos de GPU vivos (geometrías, texturas y programas, para vigilar fugas al cambiar de acabado) y el coste del último fotograma (llamadas de dibujo y triángulos). Con `?debug=1&quality=low` o `&quality=high` se fuerza el nivel de calidad, para comparar el coste de los efectos. En este modo la cámara no gira sola, el robot no se balancea y el entorno no se anima (partículas, luces que laten, rejilla), de modo que las capturas solo dependen de las poses; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija, de modo que todas las poses se ven desde el mismo punto; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
+Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación, los ejes de cada pieza (se pueden ocultar con la casilla «Ejes de las piezas», para revisar el diseño), los recursos de GPU vivos (geometrías, texturas y programas, para vigilar fugas al cambiar de acabado o de vehículo), el coste del último fotograma (llamadas de dibujo y triángulos) y el encuadre del rig (su caja proyectada en el lienzo, en fracciones de 0 a 1 desde arriba y desde la izquierda; las pruebas de móvil la usan para comprobar que el robot no queda cortado por arriba). Con `?debug=1&quality=low` o `&quality=high` se fuerza el nivel de calidad, para comparar el coste de los efectos. En este modo la cámara no gira sola, el robot no se balancea y el entorno no se anima (partículas, luces que laten, rejilla), de modo que las capturas solo dependen de las poses; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija, de modo que todas las poses se ven desde el mismo punto; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
 
 ## Requisitos
 

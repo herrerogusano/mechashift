@@ -136,7 +136,7 @@ function HangarCard({ entry, number, active, loadDisabled, onLoad, onDelete }: H
       <span className="hud-slot-num" aria-hidden="true">
         {twoDigits(number)}
       </span>
-      <div className="hud-thumb" style={{ background: finish.background }} aria-hidden="true">
+      <div className="hud-thumb" style={{ background: finish.background }} aria-hidden="true" data-thumb-vehicle={entry.vehicle}>
         <VehicleThumbIcon id={entry.vehicle} colors={entry.colors} />
       </div>
       <div className="hud-card-meta">

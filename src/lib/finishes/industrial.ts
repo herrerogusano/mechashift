@@ -289,6 +289,65 @@ export const INDUSTRIAL: Finish = {
         ),
       },
     ],
+    // Moto: blindaje con remaches en depósito y carenado, pistones en la horquilla, barra de
+    // focos en la cúpula, segundo tubo de escape y placas con rayas de peligro en los muslos.
+    bike: [
+      {
+        partId: "tank",
+        shapes: [
+          box(0.3, 0.05, 0.72, { offset: [0.2, 0.245, 0], slot: "secondary" }),
+          box(0.3, 0.05, 0.72, { offset: [-0.2, 0.245, 0], slot: "secondary" }),
+          ...[0.2, -0.2].flatMap((x) =>
+            [0.3, -0.3].map((z) => cylinder(0.035, 0.03, { offset: [x, 0.28, z], slot: "glass" })),
+          ),
+        ],
+      },
+      {
+        partId: "sideFairing",
+        shapes: [
+          box(0.04, 0.34, 0.48, { offset: [0.06, 0, 0], slot: "secondary" }),
+          ...rivets(
+            0.09,
+            [
+              [0.13, 0.19],
+              [-0.13, 0.19],
+              [0.13, -0.19],
+              [-0.13, -0.19],
+            ],
+            [0, 0, H],
+          ),
+        ],
+      },
+      {
+        partId: "fork",
+        shapes: [
+          cylinder(0.05, 0.5, { offset: [0.13, 0.22, 0], slot: "secondary" }),
+          cylinder(0.028, 0.4, { offset: [0.13, -0.22, 0], slot: "glass" }),
+        ],
+      },
+      {
+        partId: "cowl",
+        shapes: [
+          box(0.5, 0.08, 0.1, { offset: [0, 0.27, 0.06], slot: "secondary" }),
+          ...[-0.15, 0, 0.15].map((x) => box(0.12, 0.08, 0.05, { offset: [x, 0.27, 0.12], slot: "glow" })),
+        ],
+      },
+      { partId: "exhaust", shapes: [cylinder(0.05, 0.42, { offset: [0.12, 0.04, 0], slot: "tire" })] },
+      {
+        partId: "lowerFairing",
+        shapes: [
+          box(0.02, 0.2, 0.4, { offset: [0.08, -0.06, 0.1], slot: "accent" }),
+          ...rivets(
+            0.09,
+            [
+              [0.13, -0.3],
+              [-0.13, -0.3],
+            ],
+            [0, 0, H],
+          ),
+        ],
+      },
+    ],
   },
   ui: { accent: "#C8781E", swatch: "#3B3E42" },
 };

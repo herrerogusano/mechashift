@@ -143,6 +143,13 @@ export interface FinishRenderContext {
   readonly quality: QualityLevel;
 }
 
+/** Ids de las piezas de un rig de las que salen efectos. */
+export interface EffectAnchors {
+  readonly wheels: readonly string[];
+  readonly hands: readonly string[];
+  readonly head: string;
+}
+
 export interface EnvironmentFrame {
   readonly dt: number;
   readonly elapsed: number;
@@ -152,6 +159,11 @@ export interface EnvironmentFrame {
   part(id: string): Object3D | undefined;
   /** Identificadores de todas las piezas del rig. */
   readonly partIds: readonly string[];
+  /**
+   * Piezas del rig activo de las que salen efectos (ruedas, manos y cabeza),
+   * para que el entorno no dependa de los ids de un vehículo concreto.
+   */
+  readonly anchors: EffectAnchors;
   /** Materiales de las ranuras (para animar su brillo). */
   readonly materials: Readonly<Record<ColorSlot, Material>>;
 }

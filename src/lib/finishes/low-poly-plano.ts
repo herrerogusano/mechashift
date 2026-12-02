@@ -200,6 +200,20 @@ export const LOW_POLY_PLANO: Finish = {
       { partId: "quarter", shapes: [pyramid(0.13, 0.3, { offset: [0.15, 0, -0.3], rotation: [0, 0, -H], slot: "accent" })] },
       { partId: "head", shapes: [pyramid(0.1, 0.22, { offset: [0, 0.38, -0.12], slot: "accent" })] },
     ],
+    // Moto: el mismo lenguaje (alerón con soportes, toma de aire facetada y facetas de acento).
+    bike: [
+      {
+        partId: "tail",
+        shapes: [
+          box(0.56, 0.04, 0.2, { offset: [0, 0.26, -0.24], rotation: [-0.12, 0, 0], slot: "primary" }),
+          box(0.04, 0.16, 0.06, { offset: [0.18, 0.17, -0.22], slot: "secondary" }),
+          box(0.04, 0.16, 0.06, { offset: [-0.18, 0.17, -0.22], slot: "secondary" }),
+        ],
+      },
+      { partId: "tank", shapes: [prism3(0.14, 0.4, { offset: [0, 0.27, 0.12], rotation: [H, 0, 0], slot: "secondary" })] },
+      { partId: "sideFairing", shapes: [pyramid(0.1, 0.24, { offset: [0.1, 0, 0.12], rotation: [0, 0, -H], slot: "accent" })] },
+      { partId: "lowerFairing", shapes: [pyramid(0.11, 0.26, { offset: [0.16, 0, 0.1], rotation: [0, 0, -H], slot: "accent" })] },
+    ],
   },
   ui: { accent: "#E4573D", swatch: "#FFD166" },
 };

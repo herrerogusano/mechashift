@@ -7,16 +7,18 @@ import {
   MeshStandardMaterial,
   Object3D,
   PerspectiveCamera,
+  Points,
   Scene,
   Texture,
   type WebGLRenderer,
 } from "three";
 import { describe, expect, it, vi } from "vitest";
 
+import { BIKE_RIG } from "@/lib/rigs/bike";
 import { CAR_RIG } from "@/lib/rigs/car";
 import { applyKit } from "@/lib/rigs/kit";
 import { poseAt } from "@/lib/rigs/pose";
-import { COLOR_SLOTS, type ColorSlot } from "@/lib/rigs/types";
+import { COLOR_SLOTS, type ColorSlot, type Rig } from "@/lib/rigs/types";
 import { GeometryCache } from "@/lib/three/geometry";
 
 import { createComicPipeline, OUTLINE, OUTLINE_LOW_THICKNESS } from "./comic";
@@ -87,13 +89,20 @@ function sweep(): number[] {
   return values;
 }
 
-function kittedCar(finish: Finish) {
-  return applyKit(CAR_RIG, finish.kits.car ?? []);
+/** Rigs con vehículo disponible: cada acabado define su kit para cada uno. */
+const RIGS: readonly Rig[] = [CAR_RIG, BIKE_RIG];
+
+function kitted(finish: Finish, rig: Rig = CAR_RIG) {
+  return applyKit(rig, finish.kits[rig.id] ?? []);
 }
 
-function slotsUsedByCar(finish: Finish): Set<ColorSlot> {
+function kittedCar(finish: Finish) {
+  return kitted(finish, CAR_RIG);
+}
+
+function slotsUsedBy(finish: Finish, rig: Rig): Set<ColorSlot> {
   const slots = new Set<ColorSlot>();
-  for (const part of kittedCar(finish).parts) {
+  for (const part of kitted(finish, rig).parts) {
     slots.add(part.slot);
     for (const s of part.shapes) slots.add(s.slot ?? part.slot);
   }
@@ -123,8 +132,8 @@ function collectResources(root: Object3D): { geometries: Set<BufferGeometry>; ma
   return { geometries, materials, textures };
 }
 
-function frame(overrides: Partial<EnvironmentFrame> = {}): EnvironmentFrame {
-  const parts = new Map(CAR_RIG.parts.map((part) => [part.id, new Object3D()] as const));
+function frame(overrides: Partial<EnvironmentFrame> = {}, rig: Rig = CAR_RIG): EnvironmentFrame {
+  const parts = new Map(rig.parts.map((part) => [part.id, new Object3D()] as const));
   return {
     dt: 1 / 60,
     elapsed: 1.25,
@@ -132,6 +141,7 @@ function frame(overrides: Partial<EnvironmentFrame> = {}): EnvironmentFrame {
     state: "transforming",
     part: (id) => parts.get(id),
     partIds: [...parts.keys()],
+    anchors: { wheels: rig.wheelPartIds, hands: rig.handPartIds, head: rig.headPartId },
     materials: createSlotMaterials(getFinish(DEFAULT_FINISH_ID)).materials,
     ...overrides,
   };
@@ -176,10 +186,13 @@ describe("registro de acabados", () => {
 describe.each(FINISH_IDS)("acabado %s", (id) => {
   const finish = getFinish(id);
 
-  it("define un material para cada ranura que usa el coche (con su kit) y para las siete ranuras", () => {
+  it("define un material para cada ranura que usan el coche y la moto (con su kit) y para las siete ranuras", () => {
     const set = createSlotMaterials(finish);
-    const used = slotsUsedByCar(finish);
-    expect(used.size).toBeGreaterThanOrEqual(6);
+    for (const rig of RIGS) {
+      const used = slotsUsedBy(finish, rig);
+      // Las siete ranuras aparecen en cada vehículo, así que cada zona de color tiñe algo visible.
+      expect([...used].sort(), rig.id).toEqual([...COLOR_SLOTS].sort());
+    }
     for (const slot of COLOR_SLOTS) {
       expect(set.materials[slot], slot).toBeInstanceOf(Material);
       expect(new Mesh(undefined, set.materials[slot]).material).toBe(set.materials[slot]);
@@ -277,11 +290,11 @@ describe.each(FINISH_IDS)("acabado %s", (id) => {
     }
   });
 
-  it("cambiar de acabado no requiere tocar el rig: poseAt con su curva y su kit cumple G4", () => {
-    const rig = kittedCar(finish);
-    expect(rig.parts.map((p) => p.id)).toEqual(CAR_RIG.parts.map((p) => p.id));
+  it.each(RIGS.map((rig) => [rig.id, rig] as const))("%s: cambiar de acabado no requiere tocar el rig: poseAt con su curva y su kit cumple G4", (_id, base) => {
+    const rig = kitted(finish, base);
+    expect(rig.parts.map((p) => p.id)).toEqual(base.parts.map((p) => p.id));
     for (const part of rig.parts) {
-      const original = CAR_RIG.parts.find((p) => p.id === part.id);
+      const original = base.parts.find((p) => p.id === part.id);
       expect(part.window).toEqual(original?.window);
       expect(part.robot).toEqual(original?.robot);
       const start = poseAt(part, 0, finish.easing);
@@ -303,16 +316,20 @@ describe.each(FINISH_IDS)("acabado %s", (id) => {
     }
   });
 
-  it("su kit solo apunta a piezas del coche y genera geometrías finitas", () => {
-    const baseIds = new Set(CAR_RIG.parts.flatMap((p) => [p.id, p.baseId]));
-    expect(finish.kits.car).toBeDefined();
-    for (const addition of finish.kits.car ?? []) expect(baseIds.has(addition.partId), addition.partId).toBe(true);
+  it.each(RIGS.map((rig) => [rig.id, rig] as const))("%s: su kit existe, solo apunta a piezas de ese rig y genera geometrías finitas", (_id, base) => {
+    const baseIds = new Set(base.parts.flatMap((p) => [p.id, p.baseId]));
+    const kit = finish.kits[base.id];
+    expect(kit).toBeDefined();
+    for (const addition of kit ?? []) expect(baseIds.has(addition.partId), addition.partId).toBe(true);
     const cache = new GeometryCache(finish.geometry);
-    for (const part of kittedCar(finish).parts) {
+    for (const part of kitted(finish, base).parts) {
       for (const s of part.shapes) {
         const positions = cache.get(s.primitive).getAttribute("position");
         expect(positions.count).toBeGreaterThan(0);
-        for (let i = 0; i < positions.array.length; i += 1) expect(Number.isFinite(positions.array[i])).toBe(true);
+        // Un solo `expect` por malla: con las cajas redondeadas del juguete son miles de valores.
+        let finite = true;
+        for (let i = 0; i < positions.array.length; i += 1) finite &&= Number.isFinite(positions.array[i]);
+        expect(finite, `${part.id}: vértices finitos`).toBe(true);
       }
     }
     cache.dispose();
@@ -323,8 +340,10 @@ describe.each(FINISH_IDS)("acabado %s", (id) => {
     expect(environment.object.children.length).toBeGreaterThan(0);
     const { geometries, materials, textures } = collectResources(environment.object);
     const spies = [...geometries, ...materials, ...textures].map((r) => vi.spyOn(r, "dispose"));
-    for (const state of ["vehicle", "transforming", "robot", "reverting"] as const) {
-      expect(() => environment.update?.(frame({ state }))).not.toThrow();
+    for (const rig of RIGS) {
+      for (const state of ["vehicle", "transforming", "robot", "reverting"] as const) {
+        expect(() => environment.update?.(frame({ state }, rig)), `${rig.id} · ${state}`).not.toThrow();
+      }
     }
     expect(() => environment.onLock?.()).not.toThrow();
     expect(() => environment.setSize?.(1280, 720, 1)).not.toThrow();
@@ -465,6 +484,53 @@ describe("efectos de los acabados", () => {
     expect(getFinish("comic").overlays.speedLines).toContain("repeating-conic-gradient");
     expect(getFinish("neon").overlays.front?.blendMode).toBe("screen");
     expect(getFinish("infernal").overlays.front?.background).toContain("radial-gradient");
+  });
+
+  it("los kits de la moto siguen a los del coche: con piezas donde el coche las tiene y vacíos en cómic y neón", () => {
+    for (const id of FINISH_IDS) {
+      const finish = getFinish(id);
+      expect((finish.kits.bike ?? []).length > 0, id).toBe((finish.kits.car ?? []).length > 0);
+    }
+    // Rasgos de cada kit: cuernos del infernal y pivotes del juguete en los dos vehículos.
+    const horns = (rig: Rig) => kitted(getFinish("infernal"), rig).parts.find((p) => p.id === rig.headPartId)?.shapes.filter((s) => s.primitive.kind === "cone");
+    expect(horns(CAR_RIG)).toHaveLength(2);
+    expect(horns(BIKE_RIG)).toHaveLength(2);
+  });
+
+  it("el fuego del infernal sale de las ruedas del rig activo (moto con dos ruedas), no de ids fijos del coche", () => {
+    const environment = getFinish("infernal").createEnvironment({ quality: "high" });
+    const base = frame({ state: "robot", progress: 1 }, BIKE_RIG);
+    const far = new Object3D();
+    far.position.set(50, 0, 0);
+    far.updateMatrixWorld();
+    const moved: EnvironmentFrame = { ...base, part: (id) => (id === "wheelF" ? far : base.part(id)) };
+    for (let i = 0; i < 30; i += 1) environment.update?.(moved);
+    const fires: ArrayLike<number>[] = [];
+    environment.object.traverse((object) => {
+      if (object instanceof Points && object.geometry.getAttribute("aLife")) {
+        fires.push(object.geometry.getAttribute("position").array);
+      }
+    });
+    expect(fires).toHaveLength(1);
+    const positions = fires[0] ?? [];
+    let nearWheel = 0;
+    for (let i = 0; i < positions.length; i += 3) if ((positions[i] ?? 0) > 45) nearWheel += 1;
+    expect(nearWheel).toBeGreaterThan(0);
+    environment.dispose();
+  });
+
+  it("el kit del juguete engorda las ruedas de la moto, las levanta lo justo para que apoyen y sube el guardabarros", () => {
+    const rig = kitted(getFinish("juguete"), BIKE_RIG);
+    for (const id of BIKE_RIG.wheelPartIds) {
+      const before = BIKE_RIG.parts.find((p) => p.id === id);
+      const after = rig.parts.find((p) => p.id === id);
+      const radius = 0.6 * (after?.shapes[0]?.scale?.[0] ?? NaN);
+      // Apoya en el suelo: altura del eje = radio nuevo.
+      expect(after?.vehicle.position[1]).toBeCloseTo(radius, 9);
+      expect(after?.vehicle.position[1]).toBeGreaterThan(before?.vehicle.position[1] ?? Infinity);
+    }
+    const mudguard = (r: Rig) => r.parts.find((p) => p.id === "mudguard")?.vehicle.position[1] ?? NaN;
+    expect(mudguard(rig)).toBeCloseTo(mudguard(BIKE_RIG) + 0.06, 9);
   });
 
   it("el kit del juguete agranda las ruedas y levanta el coche lo justo para que apoyen", () => {

@@ -33,7 +33,7 @@ function stateValue(page: Page): Locator {
 test.describe("interfaz en escritorio", () => {
   test.describe.configure({ timeout: UI_TEST_TIMEOUT });
 
-  test("atajos: 1 elige el coche, 2–4 no cambian de vehículo, A cambia de acabado, M el sonido y la barra transforma", async ({
+  test("atajos: 1 elige el coche, 2 la moto, 3–4 no cambian de vehículo, A cambia de acabado, M el sonido y la barra transforma", async ({
     page,
   }) => {
     const errors = collectBrowserErrors(page);
@@ -42,9 +42,18 @@ test.describe("interfaz en escritorio", () => {
     await expect(scene).toHaveAttribute("data-vehicle", "car");
     await expect(car).toHaveAttribute("aria-checked", "true");
 
-    // 2–4: vehículos todavía sin rig, desactivados y anunciados como «Próximamente».
+    // 2: la moto (y 1 vuelve al coche).
+    const bike = page.getByRole("radio", { name: "Moto" });
+    await expect(bike).not.toHaveAttribute("aria-disabled", "true");
+    await page.keyboard.press("2");
+    await expect(scene).toHaveAttribute("data-vehicle", "bike");
+    await expect(bike).toHaveAttribute("aria-checked", "true");
+    await expect(scene).toHaveAttribute("data-finish-ready", "true");
+    await page.keyboard.press("1");
+    await expect(scene).toHaveAttribute("data-vehicle", "car");
+
+    // 3–4: vehículos todavía sin rig, desactivados y anunciados como «Próximamente».
     for (const [key, name] of [
-      ["2", "Moto"],
       ["3", "Camión"],
       ["4", "Caza"],
     ] as const) {

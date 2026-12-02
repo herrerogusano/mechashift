@@ -54,37 +54,50 @@ export interface GpuMemory {
 
 /**
  * Recursos de GPU vivos que muestra el panel de diagnóstico (`?debug=1`).
- * Espera a que la lectura se repita igual dos veces seguidas (la escena la
- * actualiza cada pocos fotogramas).
+ * Espera a que dos muestras distintas (`data-sample`) seguidas den lo mismo:
+ * la escena publica una muestra cada pocos fotogramas, y con pocos fotogramas
+ * por segundo leer dos veces la misma muestra no demuestra que esté al día.
+ * Con `vehicle`, solo cuentan las muestras tomadas con ese vehículo dibujado.
  */
-export async function readGpuMemory(page: Page): Promise<GpuMemory> {
+export async function readGpuMemory(page: Page, vehicle?: string): Promise<GpuMemory> {
   const panel = page.getByTestId("gpu-memory");
-  const read = async (): Promise<GpuMemory | null> => {
-    const values = await Promise.all(
-      ["geometries", "textures", "programs", "calls", "triangles"].map((name) => panel.getAttribute(`data-${name}`)),
-    );
+  const read = async (): Promise<{ sample: string; memory: GpuMemory } | null> => {
+    const names = ["sample", "vehicle", "geometries", "textures", "programs", "calls", "triangles"];
+    const values = await Promise.all(names.map((name) => panel.getAttribute(`data-${name}`)));
     if (values.some((v) => v === null)) return null;
-    const [geometries, textures, programs, calls, triangles] = values.map(Number);
+    const [sample, drawn, ...numbers] = values;
+    if (vehicle !== undefined && drawn !== vehicle) return null;
+    const [geometries, textures, programs, calls, triangles] = numbers.map(Number);
     return {
-      geometries: geometries ?? NaN,
-      textures: textures ?? NaN,
-      programs: programs ?? NaN,
-      calls: calls ?? NaN,
-      triangles: triangles ?? NaN,
+      sample: sample ?? "",
+      memory: {
+        geometries: geometries ?? NaN,
+        textures: textures ?? NaN,
+        programs: programs ?? NaN,
+        calls: calls ?? NaN,
+        triangles: triangles ?? NaN,
+      },
     };
   };
-  let previous: GpuMemory | null = null;
-  let latest: GpuMemory | null = null;
+  // Muestras leídas: la última y la anterior distinta.
+  const seen: { sample: string; memory: GpuMemory }[] = [];
   await expect
     .poll(
       async () => {
-        previous = latest;
-        latest = await read();
-        return latest !== null && previous !== null && JSON.stringify(latest) === JSON.stringify(previous);
+        const next = await read();
+        if (next === null) {
+          seen.length = 0;
+          return false;
+        }
+        if (seen.at(-1)?.sample === next.sample) return false;
+        seen.push(next);
+        const [previous, latest] = seen.slice(-2);
+        return previous !== undefined && latest !== undefined && JSON.stringify(previous.memory) === JSON.stringify(latest.memory);
       },
-      { timeout: 30_000, intervals: [500] },
+      { timeout: 60_000, intervals: [250] },
     )
     .toBe(true);
-  if (!latest) throw new Error("El panel de diagnóstico no muestra la memoria de GPU");
-  return latest;
+  const result = seen.at(-1);
+  if (!result) throw new Error("El panel de diagnóstico no muestra la memoria de GPU");
+  return result.memory;
 }

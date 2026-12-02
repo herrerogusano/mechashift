@@ -6,6 +6,7 @@
  * los rigs); la interfaz y los atajos 1–4 ya los recorren.
  */
 
+import { BIKE_RIG } from "@/lib/rigs/bike";
 import { CAR_RIG } from "@/lib/rigs/car";
 import type { Rig } from "@/lib/rigs/types";
 
@@ -24,9 +25,33 @@ export const VEHICLE_NAMES: Readonly<Record<VehicleId, string>> = {
 /** Rigs registrados. Los vehículos sin rig aparecen desactivados («próximamente»). */
 export const RIGS: Readonly<Partial<Record<VehicleId, Rig>>> = {
   car: CAR_RIG,
+  bike: BIKE_RIG,
 };
 
 export const DEFAULT_VEHICLE_ID: VehicleId = "car";
+
+/** Nombre del vehículo dentro de una frase («un coche», «una moto»…), para el texto accesible de la escena. */
+export const VEHICLE_PHRASES: Readonly<Record<VehicleId, string>> = {
+  car: "un coche",
+  bike: "una moto",
+  truck: "un camión",
+  jet: "un caza",
+};
+
+export function isVehicleId(value: unknown): value is VehicleId {
+  return typeof value === "string" && (VEHICLE_IDS as readonly string[]).includes(value);
+}
+
+/**
+ * Vehículo inicial de un parámetro de URL (`?vehicle=<id>`): un id desconocido,
+ * ausente o sin rig todavía cae en el vehículo por defecto.
+ */
+export function parseVehicleId(
+  value: string | null | undefined,
+  rigs: Readonly<Partial<Record<VehicleId, Rig>>> = RIGS,
+): VehicleId {
+  return isVehicleId(value) && isVehicleAvailable(value, rigs) ? value : DEFAULT_VEHICLE_ID;
+}
 
 export function isVehicleAvailable(id: VehicleId, rigs: Readonly<Partial<Record<VehicleId, Rig>>> = RIGS): boolean {
   return rigs[id] !== undefined;

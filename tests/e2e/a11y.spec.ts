@@ -91,6 +91,19 @@ test.describe("accesibilidad de la pantalla principal", () => {
     expect(errors).toEqual([]);
   });
 
+  test("axe sin violaciones serias ni críticas con la moto en vehículo y en robot", async ({ page }) => {
+    const errors = collectBrowserErrors(page);
+    const scene = await openScene(page, "/?vehicle=bike", { stableFrames: false });
+    await expect(scene).toHaveAttribute("data-vehicle", "bike");
+    await expect(page.getByRole("radio", { name: "Moto" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("img", { name: /una moto low-poly que se transforma en robot/ })).toBeVisible();
+    await expectNoBlockingViolations(page, "moto · vehículo");
+    await toState(page, scene, "Transformar", "robot");
+    await expectNoBlockingViolations(page, "moto · robot");
+    await toState(page, scene, "Volver", "vehicle");
+    expect(errors).toEqual([]);
+  });
+
   test("todos los botones y opciones tienen nombre accesible", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await openScene(page, "/", { stableFrames: false });
@@ -158,10 +171,14 @@ test.describe("accesibilidad de la pantalla principal", () => {
     await waitForFinish(scene, "metalico-pulido");
     await expect(finishRadio(page, "metalico-pulido")).toBeFocused();
 
-    // Flechas en el grupo de vehículos: los desactivados se saltan y el coche sigue elegido.
+    // Flechas en el grupo de vehículos: eligen la moto; los desactivados (camión y caza) se saltan.
     await page.getByRole("radio", { name: "Coche" }).focus();
     await page.keyboard.press("ArrowDown");
+    await expect(scene).toHaveAttribute("data-vehicle", "bike");
+    await expect(page.getByRole("radio", { name: "Moto" })).toBeFocused();
+    await page.keyboard.press("ArrowDown");
     await expect(scene).toHaveAttribute("data-vehicle", "car");
+    await expect(page.getByRole("radio", { name: "Coche" })).toBeFocused();
 
     // Intro en una zona abre el editor; Escape lo cierra y devuelve el foco.
     await zoneButton(page, "Detalles").focus();

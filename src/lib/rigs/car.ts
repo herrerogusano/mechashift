@@ -8,67 +8,10 @@
  * derecho (+X) y se reflejan para el izquierdo.
  */
 
-import { HALF_PI, TAU, type Vec3 } from "@/lib/math";
+import { HALF_PI, TAU } from "@/lib/math";
 
-import { box, cylinder, mirrorPosition, mirrorRotation, mirrorShape } from "./builders";
-import type { ColorSlot, PartPose, PartShape, Rig, RigPart } from "./types";
-
-interface PoseInput {
-  readonly position: Vec3;
-  readonly rotation?: Vec3;
-  readonly scale?: number;
-}
-
-function pose(input: PoseInput): PartPose {
-  return { position: input.position, rotation: input.rotation ?? [0, 0, 0], scale: input.scale ?? 1 };
-}
-
-interface PartInput {
-  readonly id: string;
-  readonly slot: ColorSlot;
-  readonly shapes: readonly PartShape[];
-  readonly vehicle: PoseInput;
-  readonly robot: PoseInput;
-  readonly window: readonly [number, number];
-  readonly arc?: Vec3;
-}
-
-function centerPart(input: PartInput): RigPart {
-  return {
-    id: input.id,
-    baseId: input.id,
-    side: 0,
-    slot: input.slot,
-    shapes: input.shapes,
-    vehicle: pose(input.vehicle),
-    robot: pose(input.robot),
-    window: input.window,
-    ...(input.arc ? { arc: input.arc } : {}),
-  };
-}
-
-/** Crea las piezas derecha (`R`) e izquierda (`L`) a partir de la definición del lado derecho. */
-function sidePair(input: PartInput): RigPart[] {
-  return ([1, -1] as const).map((side) => {
-    const mirrorPose = (p: PoseInput): PartPose =>
-      pose({
-        position: mirrorPosition(p.position, side),
-        rotation: mirrorRotation(p.rotation ?? [0, 0, 0], side),
-        ...(p.scale !== undefined ? { scale: p.scale } : {}),
-      });
-    return {
-      id: `${input.id}${side > 0 ? "R" : "L"}`,
-      baseId: input.id,
-      side,
-      slot: input.slot,
-      shapes: input.shapes.map((s) => mirrorShape(s, side)),
-      vehicle: mirrorPose(input.vehicle),
-      robot: mirrorPose(input.robot),
-      window: input.window,
-      ...(input.arc ? { arc: mirrorPosition(input.arc, side) } : {}),
-    };
-  });
-}
+import { box, buildSideParts, centerPart, cylinder, type PartInput } from "./builders";
+import type { PartShape, Rig, RigPart } from "./types";
 
 const H = HALF_PI;
 
@@ -280,21 +223,13 @@ const SIDE_PARTS: readonly PartInput[] = [
   },
 ];
 
-/**
- * Orden de las piezas laterales igual que en la referencia: primero todas las
- * del lado derecho y después todas las del izquierdo.
- */
-function buildSideParts(): RigPart[] {
-  const pairs = SIDE_PARTS.map(sidePair);
-  return [...pairs.map((pair) => pair[0]), ...pairs.map((pair) => pair[1])].filter(
-    (part): part is RigPart => part !== undefined,
-  );
-}
-
 export const CAR_RIG: Rig = {
   id: "car",
-  parts: [...CENTER_PARTS, ...buildSideParts()],
+  // Orden de la referencia: centrales, todas las del lado derecho y todas las del izquierdo.
+  parts: [...CENTER_PARTS, ...buildSideParts(SIDE_PARTS)],
   headPartId: "head",
+  wheelPartIds: ["wheelFR", "wheelFL", "wheelRR", "wheelRL"],
+  handPartIds: ["handR", "handL"],
   lockJoints: [
     [1.08, 3.55, 0],
     [-1.08, 3.55, 0],
