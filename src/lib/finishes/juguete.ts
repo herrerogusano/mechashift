@@ -111,6 +111,20 @@ const HOOD_STUDS: PartShape[] = (
 export const TOY_WHEEL_SCALE = [1.28, 1.15, 1.28] as const;
 export const TOY_WHEEL_LIFT = 0.1;
 
+/**
+ * Moto: ruedas más gruesas y algo mayores (sus ruedas ya son grandes; con el
+ * aumento del coche chocarían con el colín y el guardabarros) y levantadas lo
+ * justo para que apoyen; el guardabarros sube lo mismo.
+ */
+export const TOY_BIKE_WHEEL_SCALE = [1.1, 1.3, 1.1] as const;
+export const TOY_BIKE_WHEEL_LIFT = 0.06;
+
+/** Pivotes del depósito y del colín de la moto (como los del techo y el capó del coche). */
+const TANK_STUDS: PartShape[] = [-0.18, 0.18].flatMap((x) =>
+  [-0.22, 0.22].map((z) => cylinder(0.09, 0.08, { offset: [x, 0.26, z], slot: "primary" })),
+);
+const TAIL_STUDS: PartShape[] = [-0.15, 0.15].map((z) => cylinder(0.08, 0.08, { offset: [0, 0.18, z], slot: "primary" }));
+
 export const JUGUETE: Finish = {
   id: "juguete",
   name: "Juguete de plástico",
@@ -187,6 +201,17 @@ export const JUGUETE: Finish = {
       { partId: "quarter", shapes: screws(0.11, [-0.45, 0.45]) },
       { partId: "sillF", shapes: screws(0.11, [-0.3, 0.3]) },
       { partId: "sillR", shapes: screws(0.11, [-0.3, 0.3]) },
+    ],
+    // Moto: ruedas de juguete, pivotes (si se quitan, en los dos kits a la vez) y tornillos.
+    bike: [
+      { partId: "wheelF", scaleShapes: TOY_BIKE_WHEEL_SCALE, vehicleOffset: [0, TOY_BIKE_WHEEL_LIFT, 0] },
+      { partId: "wheelR", scaleShapes: TOY_BIKE_WHEEL_SCALE, vehicleOffset: [0, TOY_BIKE_WHEEL_LIFT, 0] },
+      { partId: "mudguard", vehicleOffset: [0, TOY_BIKE_WHEEL_LIFT, 0] },
+      { partId: "tank", shapes: TANK_STUDS },
+      { partId: "tail", shapes: TAIL_STUDS },
+      { partId: "sideFairing", shapes: screws(0.05, [-0.2, 0.2]) },
+      { partId: "lowerFairing", shapes: screws(0.08, [-0.25, 0.25]) },
+      { partId: "swingarm", shapes: screws(0.07, [-0.25, 0.25]) },
     ],
   },
   ui: { accent: "#FF4757", swatch: "#2F6FED" },

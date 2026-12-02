@@ -219,6 +219,6 @@ export const NEON: Finish = {
     },
   },
   // Neón: sin piezas extra (ya se distingue por las aristas de luz), como la referencia.
-  kits: { car: [] },
+  kits: { car: [], bike: [] },
   ui: { accent: "#19F0FF", swatch: "#FF3DF2" },
 };

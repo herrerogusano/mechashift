@@ -22,7 +22,7 @@ import {
 } from "three";
 
 import { createSlotMaterials, resolveSlotColors } from "@/lib/finishes";
-import type { EdgeLineColor, Finish, MaterialSet, ZoneColors } from "@/lib/finishes/types";
+import type { EdgeLineColor, EffectAnchors, Finish, MaterialSet, ZoneColors } from "@/lib/finishes/types";
 import { applyKit } from "@/lib/rigs/kit";
 import type { ColorSlot, Primitive, Rig } from "@/lib/rigs/types";
 import { GeometryCache, primitiveKey } from "@/lib/three/geometry";
@@ -115,6 +115,7 @@ export class FinishRuntime {
   /** Rig con el kit decorativo del acabado aplicado. */
   readonly rig: Rig;
   readonly partIds: readonly string[];
+  readonly anchors: EffectAnchors;
   readonly materials: Readonly<Record<ColorSlot, Material>>;
   readonly geometries: GeometryCache;
   readonly edges: EdgeLines | null;
@@ -131,6 +132,7 @@ export class FinishRuntime {
   ) {
     this.rig = applyKit(rig, finish.kits[rig.id] ?? []);
     this.partIds = this.rig.parts.map((part) => part.id);
+    this.anchors = { wheels: rig.wheelPartIds, hands: rig.handPartIds, head: rig.headPartId };
     this.materialSet = createSlotMaterials(finish, colors);
     this.materials = this.materialSet.materials;
     this.geometries = new GeometryCache(finish.geometry);

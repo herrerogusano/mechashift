@@ -84,6 +84,18 @@ const SPOKES = [0, 1, 2, 3, 4].map((k) =>
   box(0.03, 0.4, 0.05, { offset: [0.14, 0, 0], rotation: [(k * TAU) / 5, 0, 0], slot: "accent" }),
 );
 
+/**
+ * Radios de las llantas de la moto, en las dos caras (sus ruedas son piezas
+ * centrales y no se reflejan). `width` es la anchura del neumático.
+ */
+function bikeSpokes(width: number) {
+  return [1, -1].flatMap((face) =>
+    [0, 1, 2, 3, 4].map((k) =>
+      box(0.03, 0.76, 0.05, { offset: [face * (width / 2 + 0.02), 0, 0], rotation: [(k * TAU) / 5, 0, 0], slot: "accent" }),
+    ),
+  );
+}
+
 export const METALICO_PULIDO: Finish = {
   id: "metalico-pulido",
   name: "Metálico pulido",
@@ -172,6 +184,30 @@ export const METALICO_PULIDO: Finish = {
           box(0.03, 0.03, 0.96, { offset: [-0.7, 0.04, 0], slot: "accent" }),
         ],
       },
+    ],
+    // Moto: radios cromados, molduras, rejillas, rieles en el depósito y boca del escape.
+    bike: [
+      { partId: "wheelF", shapes: bikeSpokes(0.28) },
+      { partId: "wheelR", shapes: bikeSpokes(0.36) },
+      {
+        partId: "sideFairing",
+        shapes: [
+          box(0.02, 0.03, 0.56, { offset: [0.05, -0.12, 0], slot: "accent" }),
+          ...[0, 1, 2].map((k) => box(0.02, 0.025, 0.2, { offset: [0.05, -0.04 + k * 0.05, 0.18], slot: "accent" })),
+        ],
+      },
+      {
+        partId: "lowerFairing",
+        shapes: [0, 1, 2].map((k) => box(0.02, 0.025, 0.3, { offset: [0.08, -0.08 + k * 0.05, -0.12], slot: "accent" })),
+      },
+      {
+        partId: "tank",
+        shapes: [
+          box(0.03, 0.03, 0.76, { offset: [0.3, 0.23, 0], slot: "accent" }),
+          box(0.03, 0.03, 0.76, { offset: [-0.3, 0.23, 0], slot: "accent" }),
+        ],
+      },
+      { partId: "exhaust", shapes: [cylinder(0.06, 0.12, { offset: [0, -0.42, 0], slot: "accent" })] },
     ],
   },
   ui: { accent: "#0F3FBF", swatch: "#C9CFD8" },

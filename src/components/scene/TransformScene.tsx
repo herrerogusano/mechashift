@@ -5,14 +5,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import type { Group, PointLight } from "three";
 
 import type { Finish, FinishId, ZoneColors } from "@/lib/finishes/types";
-import type { Rig } from "@/lib/rigs/types";
+import type { Rig, RigId } from "@/lib/rigs/types";
 import type { QualityLevel } from "@/lib/scene/quality";
 
 import { FinishLights } from "./FinishLights";
 import { FinishRuntime } from "./finish-runtime";
 import { GpuReadyProbe } from "./gpu-ready";
 import { RigModel } from "./RigModel";
-import { SceneDirector } from "./scene-director";
+import { SceneDirector, type ScreenBounds } from "./scene-director";
 import type { TransformController } from "./transform-controller";
 
 /** Luz de los ojos: alcance y caída. */
@@ -35,6 +35,8 @@ export interface GpuInfo {
   readonly calls: number;
   /** Triángulos del último fotograma, sumando todas las pasadas. */
   readonly triangles: number;
+  /** Vehículo del rig dibujado en ese fotograma. */
+  readonly vehicle: RigId;
 }
 
 interface TransformSceneProps {
@@ -45,6 +47,8 @@ interface TransformSceneProps {
   readonly quality: QualityLevel;
   /** Diagnóstico: ejes de las piezas, sin giro automático, balanceo ni animación del entorno. */
   readonly debug: boolean;
+  /** Diagnóstico: dibujar los ejes de las piezas (solo con `debug`). */
+  readonly showAxes: boolean;
   readonly reducedMotion: boolean;
   /**
    * Se llama cuando la GPU ha terminado el primer fotograma de un acabado
@@ -55,6 +59,8 @@ interface TransformSceneProps {
   readonly onProgressFrame?: (progress: number) => void;
   /** Diagnóstico: recursos de GPU vivos, cada pocos fotogramas. */
   readonly onGpuInfo?: (info: GpuInfo) => void;
+  /** Diagnóstico: caja del rig en pantalla, cada pocos fotogramas. */
+  readonly onRigBounds?: (bounds: ScreenBounds) => void;
 }
 
 /**
@@ -68,10 +74,12 @@ export function TransformScene({
   rig,
   quality,
   debug,
+  showAxes,
   reducedMotion,
   onReady,
   onProgressFrame,
   onGpuInfo,
+  onRigBounds,
 }: TransformSceneProps) {
   const get = useThree((s) => s.get);
   const width = useThree((s) => s.size.width);
@@ -111,6 +119,10 @@ export function TransformScene({
     if (gpuReady.probe.afterRender(state.gl.getContext())) onReady(gpuReady.finishId);
     onProgressFrame?.(progress);
     frameCount.current += 1;
+    if (onRigBounds && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
+      const bounds = director.rigScreenBounds(state.camera);
+      if (bounds) onRigBounds(bounds);
+    }
     if (onGpuInfo && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
       const { memory, programs, render } = state.gl.info;
       onGpuInfo({
@@ -119,6 +131,7 @@ export function TransformScene({
         programs: programs?.length ?? 0,
         calls: render.calls,
         triangles: render.triangles,
+        vehicle: runtime.rig.id,
       });
     }
   }, RENDER_PRIORITY);
@@ -127,7 +140,7 @@ export function TransformScene({
     <>
       <FinishLights finishId={finish.id} lights={finish.lights} quality={quality} />
       <group ref={setRigGroup} name="rig">
-        <RigModel runtime={runtime} showAxes={debug} registerPart={registerPart} />
+        <RigModel runtime={runtime} showAxes={debug && showAxes} registerPart={registerPart} />
       </group>
       <pointLight
         ref={setHeadLight}

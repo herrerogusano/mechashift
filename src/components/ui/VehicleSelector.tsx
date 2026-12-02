@@ -12,16 +12,21 @@ interface VehicleSelectorProps {
   readonly value: VehicleId;
   readonly isAvailable: (id: VehicleId) => boolean;
   readonly onChange: (id: VehicleId) => void;
+  /** Bloqueado mientras las piezas se mueven (como el selector de acabado). */
+  readonly disabled: boolean;
 }
+
+const NEVER = () => false;
 
 /**
  * Selector de vehículo (atajos 1–4). Los vehículos sin rig registrado
  * aparecen desactivados (`aria-disabled`) con la indicación «Próximamente».
+ * Mientras las piezas se mueven, todas las opciones quedan desactivadas.
  */
-export function VehicleSelector({ value, isAvailable, onChange }: VehicleSelectorProps) {
+export function VehicleSelector({ value, isAvailable, onChange, disabled }: VehicleSelectorProps) {
   const soonId = useId();
   const select = useCallback((id: VehicleId) => onChange(id), [onChange]);
-  const { register, onKeyDown } = useRadioGroupKeys(VEHICLE_IDS, value, isAvailable, select);
+  const { register, onKeyDown } = useRadioGroupKeys(VEHICLE_IDS, value, disabled ? NEVER : isAvailable, select);
   return (
     <aside className="hud-glass hud-side">
       <span id={soonId} hidden>
@@ -30,6 +35,7 @@ export function VehicleSelector({ value, isAvailable, onChange }: VehicleSelecto
       <div className="hud-veh" role="radiogroup" aria-label="Vehículo" onKeyDown={onKeyDown}>
         {VEHICLE_IDS.map((id, index) => {
           const available = isAvailable(id);
+          const enabled = available && !disabled;
           const checked = id === value;
           const shortcut = SHORTCUT_KEYS.vehicles[index] ?? "";
           return (
@@ -39,7 +45,7 @@ export function VehicleSelector({ value, isAvailable, onChange }: VehicleSelecto
               type="button"
               role="radio"
               aria-checked={checked}
-              aria-disabled={available ? undefined : true}
+              aria-disabled={enabled ? undefined : true}
               aria-describedby={available ? undefined : soonId}
               aria-keyshortcuts={shortcut}
               tabIndex={checked ? 0 : -1}
@@ -47,7 +53,7 @@ export function VehicleSelector({ value, isAvailable, onChange }: VehicleSelecto
               className="hud-veh-b"
               data-vehicle={id}
               onClick={() => {
-                if (available) onChange(id);
+                if (enabled) onChange(id);
               }}
             >
               <span className="hud-veh-num" aria-hidden="true">

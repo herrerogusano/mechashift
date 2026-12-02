@@ -159,6 +159,68 @@ test.describe("hangar con sesión (proyecto real)", () => {
     expect(errors).toEqual([]);
   });
 
+  test("una moto: guardar, recargar, cargarla (vehículo, acabado y colores) y borrarla", async ({ page }, testInfo) => {
+    const errors = collectBrowserErrors(page);
+    const name = `${E2E_PREFIX}Moto Ñ ${testInfo.project.name} ${Date.now().toString(36)}`;
+    expect([...name].length).toBeLessThanOrEqual(40);
+
+    let scene = await openScene(page, "/?vehicle=bike", { stableFrames: false });
+    await expect(scene).toHaveAttribute("data-vehicle", "bike");
+    await signInThroughUI(page, scene);
+
+    // Combinación: moto infernal con dos colores propios (uno en minúsculas).
+    await finishRadio(page, "infernal").click();
+    await waitForFinish(scene, "infernal");
+    await openColorEditor(page);
+    await typeHex(page, "Acento", "#a1b2c3");
+    await typeHex(page, "Luces", "00FF88");
+    await page.getByRole("button", { name: "Cerrar colores" }).click();
+    const colors = (await scene.getAttribute("data-colors")) ?? "";
+    expect(colors.split(",")[2]).toBe("#A1B2C3");
+    expect(colors.split(",")[3]).toBe("#00FF88");
+
+    await page.getByRole("button", { name: "Guardar en el hangar" }).click();
+    const saveDialog = page.getByTestId("save-dialog");
+    await expect(saveDialog).toContainText("Moto · Infernal");
+    await saveDialog.getByLabel("Nombre del vehículo").fill(name);
+    await saveDialog.getByRole("button", { name: "Guardar", exact: true }).click();
+    await expect(saveDialog).toHaveCount(0);
+    await expect(page.getByTestId("notice")).toHaveText(`«${name}» guardado en el hangar.`);
+    const { data: row } = await data.from("garage_vehicles").select("vehicle, finish").eq("name", name).single();
+    expect(row).toEqual({ vehicle: "bike", finish: "infernal" });
+
+    // Recargar sin parámetros: el taller vuelve al coche y la moto sigue en el hangar, con su miniatura.
+    scene = await openScene(page, "/", { stableFrames: false });
+    await expect(scene).toHaveAttribute("data-garage", "signed-in");
+    await expect(scene).toHaveAttribute("data-vehicle", "car");
+    await openHangarWithKey(page);
+    const card = hangarCard(page, name);
+    await expect(card).toBeVisible();
+    await expect(card).toContainText("Moto · Infernal");
+    // Miniatura de la moto (dos ruedas de contorno), con sus colores: faro con la zona Luces.
+    await expect(card.locator('[data-thumb-vehicle="bike"] svg')).toBeVisible();
+    await expect(card.locator('[data-thumb-vehicle="bike"] circle[fill="#00FF88"]')).toHaveCount(1);
+
+    // Cargar: moto, acabado y colores guardados.
+    await card.getByRole("button", { name: `Cargar ${name}` }).click();
+    await expect(scene).toHaveAttribute("data-view", "workshop");
+    await expect(scene).toHaveAttribute("data-vehicle", "bike");
+    await waitForFinish(scene, "infernal");
+    await expect(scene).toHaveAttribute("data-colors", colors);
+    await expect(page.getByRole("radio", { name: "Moto" })).toHaveAttribute("aria-checked", "true");
+
+    // Borrar.
+    await clickNav(page, "Hangar");
+    await hangarCard(page, name).getByRole("button", { name: `Borrar ${name}` }).click();
+    const confirm = page.getByRole("alertdialog", { name: `¿Borrar «${name}»?` });
+    await confirm.getByRole("button", { name: "Borrar" }).click();
+    await expect(hangarCard(page, name)).toHaveCount(0);
+    expect(await countVehicles(data)).toBe(countBefore);
+
+    await signOutThroughUI(page, scene);
+    expect(errors).toEqual([]);
+  });
+
   test("credenciales incorrectas: mensaje en español y sin sesión", async ({ page }) => {
     // Errores de consola con su origen: el 400 tolerado debe venir del endpoint de contraseña de Auth.
     const errors: { text: string; url: string }[] = [];

@@ -29,11 +29,12 @@ import { serializeZoneColors, withZoneColor } from "@/lib/ui/colors";
 import { accentTextOnGlass, readableTextOn } from "@/lib/ui/contrast";
 import { blockingSelectorFor, shortcutFor, SHORTCUT_KEYS } from "@/lib/ui/shortcuts";
 import {
-  DEFAULT_VEHICLE_ID,
   isVehicleAvailable,
+  parseVehicleId,
   rigFor,
   vehicleAt,
   VEHICLE_NAMES,
+  VEHICLE_PHRASES,
   type VehicleId,
 } from "@/lib/vehicles";
 import type { WebGLStatus } from "@/lib/webgl";
@@ -48,11 +49,19 @@ import { HeaderNav, type AppView } from "../ui/HeaderNav";
 import { SoundToggle } from "../ui/SoundToggle";
 import { Telemetry } from "../ui/Telemetry";
 import { VehicleSelector } from "../ui/VehicleSelector";
-import { useDebugFlag, useFinishParam, useQualityParam, useReducedMotion, useWebGLSupport } from "./client-flags";
+import {
+  useDebugFlag,
+  useFinishParam,
+  useQualityParam,
+  useReducedMotion,
+  useVehicleParam,
+  useWebGLSupport,
+} from "./client-flags";
 import { DebugPanel } from "./DebugPanel";
 import { FinishBackOverlay, FinishFrontOverlay } from "./FinishOverlays";
 import { FinishSelect } from "./FinishSelect";
 import { REDUCED_FADE_OUT, TransformController } from "./transform-controller";
+import type { ScreenBounds } from "./scene-director";
 import { TransformScene, type GpuInfo } from "./TransformScene";
 
 const BUTTON_LABEL: Readonly<Record<TransformState, string>> = {
@@ -134,6 +143,7 @@ export function TransformStage() {
   const debug = useDebugFlag();
   const reducedMotion = useReducedMotion();
   const finishParam = useFinishParam();
+  const vehicleParam = useVehicleParam();
   const qualityParam = useQualityParam();
 
   // El acabado inicial sale de `?finish=` (un id desconocido cae en el de por defecto);
@@ -145,7 +155,10 @@ export function TransformStage() {
   const [customColors, setCustomColors] = useState<CustomColors | null>(null);
   const colors = customColors?.finishId === finishId ? customColors.colors : finish.defaultColors;
 
-  const [vehicleId, setVehicleId] = useState<VehicleId>(DEFAULT_VEHICLE_ID);
+  // El vehículo inicial sale de `?vehicle=` (uno desconocido o sin rig cae en el de por defecto);
+  // después manda la elección del usuario.
+  const [chosenVehicleId, setVehicleId] = useState<VehicleId | null>(null);
+  const vehicleId = chosenVehicleId ?? parseVehicleId(vehicleParam);
   const rig = rigFor(vehicleId);
 
   const [controller] = useState(() => new TransformController());
@@ -201,12 +214,14 @@ export function TransformStage() {
     [controller, finishId, sound],
   );
 
+  // Como el acabado: solo en reposo (vehículo o robot). El rig anterior se libera al cambiar
+  // (`TransformScene` crea los recursos del rig nuevo y libera los del anterior).
   const changeVehicle = useCallback(
     (id: VehicleId) => {
-      if (!isVehicleAvailable(id) || isMoving(controller.getState())) return;
+      if (id === vehicleId || !isVehicleAvailable(id) || isMoving(controller.getState())) return;
       setVehicleId(id);
     },
-    [controller],
+    [controller, vehicleId],
   );
 
   const changeZone = useCallback(
@@ -231,6 +246,8 @@ export function TransformStage() {
   const sliderRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLOutputElement>(null);
   const gpuRef = useRef<HTMLParagraphElement>(null);
+  const boundsRef = useRef<HTMLParagraphElement>(null);
+  const [showAxes, setShowAxes] = useState(true);
   const lastShownProgress = useRef(-1);
 
   // Fundido de movimiento reducido, destello al encajar, contador y sonido.
@@ -393,6 +410,20 @@ export function TransformStage() {
     element.dataset.programs = String(info.programs);
     element.dataset.calls = String(info.calls);
     element.dataset.triangles = String(info.triangles);
+    element.dataset.vehicle = info.vehicle;
+    // Número de muestra: las pruebas comparan muestras distintas, no la misma leída dos veces.
+    element.dataset.sample = String(Number(element.dataset.sample ?? "0") + 1);
+  }, []);
+
+  const handleRigBounds = useCallback((bounds: ScreenBounds) => {
+    const element = boundsRef.current;
+    if (!element) return;
+    const f = (v: number) => v.toFixed(3);
+    element.textContent = `Encuadre del rig: arriba ${f(bounds.top)} · abajo ${f(bounds.bottom)} · izquierda ${f(bounds.left)} · derecha ${f(bounds.right)}`;
+    element.dataset.top = f(bounds.top);
+    element.dataset.bottom = f(bounds.bottom);
+    element.dataset.left = f(bounds.left);
+    element.dataset.right = f(bounds.right);
   }, []);
 
   const handleSeek = useCallback((progress: number) => controller.seek(progress), [controller]);
@@ -459,7 +490,7 @@ export function TransformStage() {
               powerPreference: "high-performance",
             }}
             role="img"
-            aria-label="Escena 3D: un coche low-poly que se transforma en robot"
+            aria-label={`Escena 3D: ${VEHICLE_PHRASES[vehicleId]} low-poly que se transforma en robot`}
           >
             <TransformScene
               controller={controller}
@@ -468,10 +499,12 @@ export function TransformStage() {
               rig={rig}
               quality={quality}
               debug={debug}
+              showAxes={showAxes}
               reducedMotion={reducedMotion}
               onReady={handleReady}
               onProgressFrame={handleProgressFrame}
               onGpuInfo={debug ? handleGpuInfo : undefined}
+              onRigBounds={debug ? handleRigBounds : undefined}
             />
           </Canvas>
         ) : null}
@@ -537,7 +570,12 @@ export function TransformStage() {
             <SoundToggle enabled={soundOn} onToggle={toggleSound} />
           </div>
           <div className="hud-bottom">
-            <VehicleSelector value={vehicleId} isAvailable={isVehicleAvailable} onChange={changeVehicle} />
+            <VehicleSelector
+              value={vehicleId}
+              isAvailable={isVehicleAvailable}
+              onChange={changeVehicle}
+              disabled={locked}
+            />
             <div className="hud-dock">
               <FinishSelect value={finish.id} onChange={changeFinish} disabled={locked} />
               <span className="hud-sep" aria-hidden="true" />
@@ -602,7 +640,17 @@ export function TransformStage() {
         />
       ) : null}
 
-      {debug ? <DebugPanel sliderRef={sliderRef} outputRef={outputRef} gpuRef={gpuRef} onSeek={handleSeek} /> : null}
+      {debug ? (
+        <DebugPanel
+          sliderRef={sliderRef}
+          outputRef={outputRef}
+          gpuRef={gpuRef}
+          boundsRef={boundsRef}
+          onSeek={handleSeek}
+          showAxes={showAxes}
+          onShowAxes={setShowAxes}
+        />
+      ) : null}
     </div>
   );
 }

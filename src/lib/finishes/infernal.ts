@@ -52,9 +52,7 @@ const FIRE_INITIAL_SCALE = 400;
 /** Escala del tamaño de las partículas respecto a la altura del lienzo en píxeles. */
 const FIRE_SCALE_PER_PIXEL = 0.9;
 
-const WHEEL_IDS = ["wheelFR", "wheelFL", "wheelRR", "wheelRL"] as const;
-const HAND_IDS = ["handR", "handL"] as const;
-const HEAD_ID = "head";
+/** Punto de la cabeza (en sus coordenadas) del que sale el fuego. */
 const HEAD_TOP: Vec3 = [0, 0.25, 0];
 
 const FIRE_VERTEX_SHADER = /* glsl */ `
@@ -162,7 +160,7 @@ function createEnvironment({ quality }: EnvironmentContext): FinishEnvironment {
     fog: new FogExp2(BACKGROUND, 0.06),
     background: new Color(BACKGROUND),
     update(frame) {
-      const { dt, elapsed, progress, state, materials } = frame;
+      const { dt, elapsed, progress, state, materials, anchors } = frame;
       ringMaterial.opacity = 0.6 + 0.25 * Math.sin(elapsed * 2.3) + 0.15 * Math.sin(elapsed * 7.1);
       under.intensity = underLightIntensity(elapsed, progress);
       const body = materials.primary;
@@ -173,9 +171,9 @@ function createEnvironment({ quality }: EnvironmentContext): FinishEnvironment {
       const present = (p: Vec3 | null): p is Vec3 => p !== null;
       const moving = isMoving(state);
       fire.update(dt, elapsed, progress, moving, {
-        wheels: WHEEL_IDS.map((id) => at(id)).filter(present),
-        hands: HAND_IDS.map((id) => at(id)).filter(present),
-        head: at(HEAD_ID, HEAD_TOP),
+        wheels: anchors.wheels.map((id) => at(id)).filter(present),
+        hands: anchors.hands.map((id) => at(id)).filter(present),
+        head: at(anchors.head, HEAD_TOP),
         parts: moving ? frame.partIds.map((id) => at(id)).filter(present) : [],
       });
       for (const attribute of Object.values(attributes)) attribute.needsUpdate = true;
@@ -323,6 +321,22 @@ export const INFERNAL: Finish = {
       { partId: "fender", shapes: spikes(0.2, [-0.35, 0, 0.35]) },
       { partId: "quarter", shapes: spikes(0.2, [-0.3, 0.3]) },
       { partId: "sillF", shapes: spikes(0.2, [0]) },
+    ],
+    // Moto: los mismos cuernos, púas en hombreras y muslos y una cresta de púas en el colín (la espalda del robot).
+    bike: [
+      {
+        partId: "head",
+        shapes: [
+          cone(0, 0.07, 0.36, { offset: [0.2, 0.3, -0.02], rotation: [0, 0, -0.55], slot: "accent" }),
+          cone(0, 0.07, 0.36, { offset: [-0.2, 0.3, -0.02], rotation: [0, 0, 0.55], slot: "accent" }),
+        ],
+      },
+      { partId: "sideFairing", shapes: spikes(0.1, [-0.2, 0, 0.2]) },
+      { partId: "lowerFairing", shapes: spikes(0.15, [-0.2, 0.2]) },
+      {
+        partId: "tail",
+        shapes: [-0.2, 0, 0.2].map((z) => cone(0, 0.06, 0.22, { offset: [0, 0.24, z], slot: "accent" })),
+      },
     ],
   },
   ui: { accent: "#FF5A1A", swatch: "#2A1D18" },
