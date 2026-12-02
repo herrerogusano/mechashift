@@ -7,15 +7,37 @@
  * un acabado nuevo no requiere cambios en ningún rig.
  */
 
-import type { Camera, Fog, Material, Object3D, Scene, ToneMapping, WebGLRenderer } from "three";
+import type {
+  Camera,
+  Color,
+  Fog,
+  FogExp2,
+  Material,
+  Object3D,
+  Scene,
+  ToneMapping,
+  WebGLRenderer,
+} from "three";
 
 import type { EasingFn } from "@/lib/easing";
 import type { Vec3 } from "@/lib/math";
 import type { KitAddition } from "@/lib/rigs/kit";
 import type { ColorSlot, RigId } from "@/lib/rigs/types";
+import type { QualityLevel } from "@/lib/scene/quality";
 import type { TransformState } from "@/lib/transform/state";
 
-export type FinishId = "low-poly-plano";
+/** Identificadores de los acabados, en el orden en que se recorren con la tecla A. */
+export const FINISH_IDS = [
+  "low-poly-plano",
+  "metalico-pulido",
+  "comic",
+  "neon",
+  "juguete",
+  "industrial",
+  "infernal",
+] as const;
+
+export type FinishId = (typeof FINISH_IDS)[number];
 
 /** Zonas de color que elige el usuario (hexadecimal `#RRGGBB`). */
 export interface ZoneColors {
@@ -34,22 +56,35 @@ export type ColorZone = keyof ZoneColors;
 /** Color de cada ranura del rig, ya resuelto. */
 export type SlotColors = Readonly<Record<ColorSlot, string>>;
 
-export interface DirectionalShadowSpec {
+/** Materiales de las siete ranuras y los recursos que comparten (texturas). */
+export interface MaterialSet {
+  readonly materials: Readonly<Record<ColorSlot, Material>>;
+  /** Libera materiales y texturas. */
+  dispose(): void;
+}
+
+/** Sombra de una luz. Sin `camera`, se usa la cámara de sombra por defecto de three.js. */
+export interface ShadowSpec {
   readonly mapSize: number;
-  readonly camera: {
+  readonly camera?: {
     readonly left: number;
     readonly right: number;
     readonly top: number;
     readonly bottom: number;
-    readonly near: number;
-    readonly far: number;
+    readonly near?: number;
+    readonly far?: number;
   };
   readonly bias: number;
-  readonly normalBias: number;
-  readonly radius: number;
+  readonly normalBias?: number;
+  readonly radius?: number;
 }
 
 export type LightSpec =
+  | {
+      readonly kind: "ambient";
+      readonly color: string;
+      readonly intensity: number;
+    }
   | {
       readonly kind: "hemisphere";
       readonly skyColor: string;
@@ -61,14 +96,40 @@ export type LightSpec =
       readonly color: string;
       readonly intensity: number;
       readonly position: Vec3;
-      readonly shadow?: DirectionalShadowSpec;
+      readonly shadow?: ShadowSpec;
+    }
+  | {
+      /** Foco que apunta al origen. */
+      readonly kind: "spot";
+      readonly color: string;
+      readonly intensity: number;
+      readonly distance: number;
+      readonly angle: number;
+      readonly penumbra: number;
+      readonly decay: number;
+      readonly position: Vec3;
+      readonly shadow?: ShadowSpec;
+    }
+  | {
+      readonly kind: "point";
+      readonly color: string;
+      readonly intensity: number;
+      readonly distance: number;
+      readonly decay: number;
+      readonly position: Vec3;
     };
 
-/** Contexto que recibe un acabado para construir su entorno o su postproceso. */
+/** Contexto con el que un acabado construye su entorno. */
+export interface EnvironmentContext {
+  readonly quality: QualityLevel;
+}
+
+/** Contexto con el que un acabado construye su postproceso. */
 export interface FinishRenderContext {
   readonly renderer: WebGLRenderer;
   readonly scene: Scene;
   readonly camera: Camera;
+  readonly quality: QualityLevel;
 }
 
 export interface EnvironmentFrame {
@@ -76,19 +137,45 @@ export interface EnvironmentFrame {
   readonly elapsed: number;
   readonly progress: number;
   readonly state: TransformState;
+  /** Grupo de una pieza del rig (para emitir partículas desde ella). */
+  part(id: string): Object3D | undefined;
+  /** Identificadores de todas las piezas del rig. */
+  readonly partIds: readonly string[];
+  /** Materiales de las ranuras (para animar su brillo). */
+  readonly materials: Readonly<Record<ColorSlot, Material>>;
+}
+
+/**
+ * Mapa de entorno (reflejos) de la escena: la sala de estudio `RoomEnvironment`
+ * de three.js prefiltrada con `PMREMGenerator.fromScene(room, blur)`.
+ */
+export interface EnvironmentMapSpec {
+  readonly preset: "room";
+  readonly blur: number;
+  readonly intensity: number;
 }
 
 /** Entorno de un acabado: objetos de la escena y, si se anima, su actualización por fotograma. */
 export interface FinishEnvironment {
   readonly object: Object3D;
-  readonly fog: Fog | null;
+  readonly fog: Fog | FogExp2 | null;
+  /** Fondo opaco de la escena; `null` para un lienzo transparente sobre el fondo CSS. */
+  readonly background: Color | null;
   update?(frame: EnvironmentFrame): void;
+  /** Las piezas encajan como robot. */
+  onLock?(): void;
+  /** Tamaño del lienzo en píxeles CSS y densidad de píxeles del render. */
+  setSize?(width: number, height: number, pixelRatio: number): void;
   dispose(): void;
+}
+
+export interface PipelineFrame {
+  readonly state: TransformState;
 }
 
 /** Postproceso: sustituye a `renderer.render(scene, camera)`. */
 export interface RenderPipeline {
-  render(): void;
+  render(frame: PipelineFrame): void;
   setSize(width: number, height: number): void;
   dispose(): void;
 }
@@ -100,18 +187,46 @@ export interface SparkStyle {
   readonly blending: "normal" | "additive";
 }
 
+/** Aristas de luz dibujadas sobre cada malla (neón). */
+export interface EdgeLinesSpec {
+  /** Ángulo mínimo entre caras (grados) para dibujar la arista. */
+  readonly thresholdAngle: number;
+  readonly opacity: number;
+  /** Color de las aristas por ranura (las ranuras que faltan no llevan aristas). */
+  readonly colors: Readonly<Partial<Record<ColorSlot, { readonly color: string; readonly boost: number }>>>;
+}
+
 export interface FinishEffects {
   /** Multiplicador de la sacudida de cámara al encajar. */
   readonly shakeMultiplier: number;
   readonly sparks: SparkStyle;
   /** Intensidad máxima de la luz puntual de los ojos. */
   readonly eyeLight: number;
+  readonly edgeLines?: EdgeLinesSpec;
   /**
    * Postproceso opcional. Si se usa un efecto que no borra el lienzo por sí
    * mismo (por ejemplo `OutlineEffect`), el pipeline debe fijar
-   * `renderer.autoClear = true`.
+   * `autoClear = true` en el efecto.
    */
   readonly createPipeline?: (context: FinishRenderContext) => RenderPipeline;
+}
+
+/** Capas HTML del acabado alrededor del lienzo. */
+export interface FinishOverlays {
+  /**
+   * Fondo CSS de una capa detrás del lienzo que gira y solo se ve mientras las
+   * piezas se mueven (líneas de velocidad).
+   */
+  readonly speedLines?: string;
+  /** Capa fija delante del lienzo (líneas de barrido, resplandor). */
+  readonly front?: { readonly background: string; readonly blendMode: "normal" | "screen" };
+  /** Rótulo que salta al encajar como robot y al volver a vehículo. */
+  readonly burst?: {
+    readonly lock: string;
+    readonly land: string;
+    readonly color: string;
+    readonly outline: string;
+  };
 }
 
 /** Ajustes de geometría que el acabado impone a las primitivas del rig. */
@@ -132,25 +247,40 @@ export interface Finish {
   readonly defaultColors: ZoneColors;
   /** Colores de las ranuras que no dependen de las zonas del usuario. */
   readonly fixedSlotColors: Readonly<Pick<Record<ColorSlot, string>, "glow" | "tire" | "glass">>;
-  /** Fábrica de materiales: un material nuevo para una ranura y un color. */
-  createMaterial(slot: ColorSlot, color: string): Material;
+  /** Fábrica de materiales: un material nuevo por ranura con su color. */
+  createMaterials(colors: SlotColors): MaterialSet;
   readonly geometry: GeometryStyle;
-  /** Curva de frenado de las piezas dentro de su ventana temporal. */
+  /**
+   * Curva de frenado de las piezas dentro de su ventana temporal. Las curvas
+   * con rebote pueden salirse de `[0, 1]` a mitad de camino.
+   */
   readonly easing: EasingFn;
   readonly renderer: {
     readonly toneMapping: ToneMapping;
     readonly exposure: number;
-    /** Lienzo transparente sobre el fondo CSS `background`. */
+    /** Lienzo transparente sobre el fondo CSS `background` (si no, el entorno pone fondo opaco). */
     readonly transparent: boolean;
   };
-  readonly camera: { readonly fov: number };
+  readonly camera: {
+    readonly fov: number;
+    /** Giro horizontal del encuadre normal durante la transformación completa (radianes). */
+    readonly sweep: number;
+  };
   /** Fondo CSS del escenario, detrás del lienzo. */
   readonly background: string;
   readonly lights: readonly LightSpec[];
-  createEnvironment(): FinishEnvironment;
+  /** Reflejos del entorno, o `null` si el acabado no los usa. */
+  readonly environmentMap: EnvironmentMapSpec | null;
+  createEnvironment(context: EnvironmentContext): FinishEnvironment;
   readonly effects: FinishEffects;
-  /** Kit de piezas decorativas por rig. */
+  readonly overlays: FinishOverlays;
+  /** Kit de piezas decorativas por rig (puede estar vacío si la referencia no añade piezas). */
   readonly kits: Readonly<Partial<Record<RigId, readonly KitAddition[]>>>;
-  /** Color de acento de la interfaz y color de texto sobre él. */
-  readonly ui: { readonly accent: string; readonly accentForeground: string; readonly foreground: string };
+  /** Colores de la interfaz provisional: acento, texto sobre él, texto y panel. */
+  readonly ui: {
+    readonly accent: string;
+    readonly accentForeground: string;
+    readonly foreground: string;
+    readonly panel: string;
+  };
 }

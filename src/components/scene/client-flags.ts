@@ -33,6 +33,31 @@ export function useDebugFlag(): boolean {
   return useSyncExternalStore(noopSubscribe, getDebugFlag, serverFalse);
 }
 
+/** Parámetro del acabado inicial: `?finish=<id>`. */
+export const FINISH_PARAM = "finish";
+
+function getFinishParam(): string | null {
+  return new URLSearchParams(window.location.search).get(FINISH_PARAM);
+}
+
+/** Valor crudo de `?finish=` (`null` si falta o en el servidor). */
+export function useFinishParam(): string | null {
+  return useSyncExternalStore(noopSubscribe, getFinishParam, serverNull);
+}
+
+/** Diagnóstico: `?debug=1&quality=low|high` fuerza el nivel de calidad de los efectos. */
+export const QUALITY_PARAM = "quality";
+
+function getQualityParam(): "low" | "high" | null {
+  const value = new URLSearchParams(window.location.search).get(QUALITY_PARAM);
+  return value === "low" || value === "high" ? value : null;
+}
+
+/** Nivel de calidad pedido en la URL (`null` si falta, no es válido o en el servidor). */
+export function useQualityParam(): "low" | "high" | null {
+  return useSyncExternalStore(noopSubscribe, getQualityParam, serverNull);
+}
+
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 function subscribeReducedMotion(onChange: () => void): () => void {

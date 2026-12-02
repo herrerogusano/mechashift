@@ -29,6 +29,29 @@ describe("applyKit", () => {
     expect(left?.rotation).toEqual([0, -0.3, 1]);
   });
 
+  it("escala las mallas propias de una pareja lateral y desplaza su pose de vehículo (reflejada)", () => {
+    const extra = box(0.1, 0.1, 0.1, { offset: [0.2, 0, 0] });
+    const rig = applyKit(CAR_RIG, [
+      { partId: "wheelF", scaleShapes: [2, 3, 4], vehicleOffset: [0.5, 0.1, 0] },
+      { partId: "wheelF", shapes: [extra] },
+    ]);
+    for (const id of ["wheelFR", "wheelFL"] as const) {
+      const before = CAR_RIG.parts.find((p) => p.id === id);
+      const after = rig.parts.find((p) => p.id === id);
+      if (!before || !after) throw new Error(`falta ${id}`);
+      const side = id.endsWith("L") ? -1 : 1;
+      expect(after.vehicle.position[0]).toBeCloseTo(before.vehicle.position[0] + 0.5 * side, 12);
+      expect(after.vehicle.position[1]).toBeCloseTo(before.vehicle.position[1] + 0.1, 12);
+      expect(after.robot).toEqual(before.robot);
+      expect(after.window).toEqual(before.window);
+      // Las mallas propias se escalan; la añadida por el kit, no.
+      expect(after.shapes.slice(0, before.shapes.length).map((s) => s.scale)).toEqual(
+        before.shapes.map(() => [2, 3, 4]),
+      );
+      expect(after.shapes.at(-1)?.scale).toBeUndefined();
+    }
+  });
+
   it("no modifica el rig de entrada", () => {
     const snapshot = JSON.stringify(CAR_RIG);
     applyKit(CAR_RIG, LOW_POLY_PLANO.kits.car ?? []);

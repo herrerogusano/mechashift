@@ -17,3 +17,74 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+/*
+ * Efectos HTML de los acabados (referencia: 03-cel-shading-comic.html).
+ * Líneas de velocidad detrás del lienzo, visibles mientras las piezas se mueven.
+ */
+.finish-speed-lines {
+  opacity: 0;
+  transform: scale(1.4);
+  transition: opacity 0.25s ease;
+}
+
+.finish-speed-lines.is-active {
+  opacity: 1;
+  animation: finish-speed-spin 6s linear infinite;
+}
+
+.finish-speed-lines.is-still {
+  animation: none;
+}
+
+@keyframes finish-speed-spin {
+  to {
+    transform: rotate(360deg) scale(1.4);
+  }
+}
+
+/* Rótulo al encajar y al aterrizar. */
+.finish-burst {
+  left: 50%;
+  top: 22%;
+  z-index: 4;
+  transform: translate(-50%, -50%) rotate(-8deg) scale(0);
+  font-family: Impact, "Arial Black", system-ui, sans-serif;
+  font-size: 84px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.finish-burst.is-popping {
+  animation: finish-burst-pop 0.9s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+}
+
+@keyframes finish-burst-pop {
+  0% {
+    transform: translate(-50%, -50%) rotate(-8deg) scale(0);
+    opacity: 1;
+  }
+  35% {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(1.1);
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(-4deg) scale(1);
+    opacity: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .finish-burst {
+    font-size: 56px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finish-speed-lines.is-active,
+  .finish-burst.is-popping {
+    animation: none;
+  }
+}

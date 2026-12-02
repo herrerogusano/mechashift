@@ -61,6 +61,122 @@ export async function captureCanvas(scope: Locator): Promise<RgbaImage> {
   };
 }
 
+export interface AnimationCaptures {
+  readonly first: RgbaImage;
+  readonly second: RgbaImage;
+  /** `data-transform-state` del contenedor en el momento de cada captura. */
+  readonly states: readonly [string, string];
+  /** Inicio y fin de la llamada de cada captura, en ms desde que empezó la ida. */
+  readonly timesMs: readonly number[];
+}
+
+const ANIMATION_CAPTURES_KEY = "__animationCaptures";
+
+/**
+ * Prepara dos capturas del lienzo durante la ida, tomadas dentro de la página
+ * sin idas y vueltas a Node: la primera en el primer fotograma con
+ * `data-transform-state="transforming"` y la segunda al menos `frames`
+ * fotogramas y `minSeparationMs` después. Así, aunque un acabado pesado dibuje
+ * 2 fps, las dos caen dentro de los 3,6 s reales de la ida. Se llama antes de pulsar «Transformar»; el
+ * resultado se lee con `readAnimationCaptures`.
+ */
+export async function armAnimationCaptures(scope: Locator, frames: number, minSeparationMs: number): Promise<void> {
+  await scope.evaluate(
+    (container, { count, maxWidth, key, minGap }) => {
+      const canvas = container.querySelector("canvas");
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0) {
+        throw new Error("No hay un <canvas> con tamaño en el contenedor");
+      }
+      const result: { images: EncodedCapture[]; states: string[]; times: number[]; done: boolean } = {
+        images: [],
+        states: [],
+        times: [],
+        done: false,
+      };
+      Reflect.set(window, key, result);
+      {
+        const scale = Math.min(1, maxWidth / canvas.width);
+        const width = Math.max(1, Math.round(canvas.width * scale));
+        const height = Math.max(1, Math.round(canvas.height * scale));
+        // `createImageBitmap` fija la imagen del lienzo en el momento de la llamada pero
+        // la copia sin bloquear el hilo principal: leer los píxeles con `drawImage` en
+        // mitad de la ida tardaba hasta 4 s con un acabado pesado y la ida terminaba antes
+        // de la segunda captura.
+        const snapshots: Promise<ImageBitmap>[] = [];
+        const encode = (bitmap: ImageBitmap): EncodedCapture => {
+          const target = document.createElement("canvas");
+          target.width = width;
+          target.height = height;
+          const context = target.getContext("2d");
+          if (!context) throw new Error("No se pudo crear el contexto 2D de captura");
+          context.drawImage(bitmap, 0, 0, width, height);
+          bitmap.close();
+          const bytes = context.getImageData(0, 0, width, height).data;
+          let binary = "";
+          for (let i = 0; i < bytes.length; i += 0x8000) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+          }
+          return { width, height, base64: btoa(binary) };
+        };
+        const state = () => container.getAttribute("data-transform-state") ?? "";
+        const take = () => {
+          const before = performance.now();
+          snapshots.push(createImageBitmap(canvas, { resizeWidth: width, resizeHeight: height }));
+          result.states.push(state());
+          result.times.push(before - startedAt, performance.now() - startedAt);
+        };
+        let startedAt = 0;
+        let remaining = count;
+        const tick = () => {
+          remaining -= 1;
+          if (remaining > 0 || performance.now() - startedAt < minGap) {
+            requestAnimationFrame(tick);
+            return;
+          }
+          take();
+          void Promise.all(snapshots).then((bitmaps) => {
+            result.images = bitmaps.map(encode);
+            result.done = true;
+          });
+        };
+        const observer = new MutationObserver(() => {
+          if (state() !== "transforming") return;
+          observer.disconnect();
+          startedAt = performance.now();
+          // Primer fotograma ya dibujado con la ida en marcha.
+          requestAnimationFrame(() => {
+            take();
+            requestAnimationFrame(tick);
+          });
+        });
+        observer.observe(container, { attributes: true, attributeFilter: ["data-transform-state"] });
+      }
+    },
+    { count: frames, maxWidth: CAPTURE_MAX_WIDTH, key: ANIMATION_CAPTURES_KEY, minGap: minSeparationMs },
+  );
+}
+
+/** Lee las dos capturas preparadas con `armAnimationCaptures` (espera a que estén). */
+export async function readAnimationCaptures(page: Page, timeout: number): Promise<AnimationCaptures> {
+  await page.waitForFunction((key) => Reflect.get(Reflect.get(window, key) ?? {}, "done") === true, ANIMATION_CAPTURES_KEY, {
+    timeout,
+  });
+  const encoded = await page.evaluate(
+    (key) => Reflect.get(window, key) as { images: EncodedCapture[]; states: string[]; times: number[] },
+    ANIMATION_CAPTURES_KEY,
+  );
+  const decode = (e: EncodedCapture | undefined): RgbaImage => {
+    if (!e) throw new Error("Falta una captura");
+    return { width: e.width, height: e.height, data: new Uint8Array(Buffer.from(e.base64, "base64")) };
+  };
+  return {
+    first: decode(encoded.images[0]),
+    second: decode(encoded.images[1]),
+    states: [encoded.states[0] ?? "", encoded.states[1] ?? ""],
+    timesMs: encoded.times,
+  };
+}
+
 /**
  * Espera a que el navegador ejecute `frames` llamadas a
  * `requestAnimationFrame`. Es una espera basada en el avance real del bucle de

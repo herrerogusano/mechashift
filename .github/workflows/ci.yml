@@ -29,9 +29,17 @@ jobs:
       - run: npm run build
 
   e2e:
-    name: E2E (Playwright, escritorio y móvil)
+    # La suite (siete acabados con WebGL por software) se reparte en fragmentos
+    # que se ejecutan en paralelo; entre todos cubren todas las pruebas.
+    name: E2E (Playwright, escritorio y móvil, ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Medido en Linux con 4 CPU: la suite completa tarda unos 23 min en serie; con
+        # 6 fragmentos el más largo ronda los 7 min, más la instalación y el build.
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -41,12 +49,13 @@ jobs:
       - run: npm ci
       - name: Instalar Chromium de Playwright con sus dependencias
         run: npx playwright install --with-deps chromium
-      - run: npm run e2e
+      - run: npm run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      # Siempre, también en verde: conserva duraciones, huecos entre fotogramas y diferencias medidas.
       - name: Subir el informe de Playwright
-        if: failure()
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/

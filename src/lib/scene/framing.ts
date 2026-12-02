@@ -65,11 +65,17 @@ export function initialCamera(): OrbitPose {
  * Ajuste incremental del encuadre cuando el factor pasa de `f - df` a `f`:
  * alarga la distancia, sube el punto de mira y gira un poco (sin giro con
  * movimiento reducido). Conserva la órbita que haya elegido el usuario.
+ * `sweep` es el giro total del acabado (por defecto, el del núcleo común).
  */
-export function framingStep(camera: OrbitPose, df: number, reducedMotion: boolean): OrbitPose {
+export function framingStep(
+  camera: OrbitPose,
+  df: number,
+  reducedMotion: boolean,
+  sweep: number = FRAMING.sweep,
+): OrbitPose {
   const off = subVec3(camera.position, camera.target);
   const length = lengthVec3(off) + (FRAMING.distanceRobot - FRAMING.distanceVehicle) * df;
-  const turned = rotateY(withLength(off, length), reducedMotion ? 0 : FRAMING.sweep * df);
+  const turned = rotateY(withLength(off, length), reducedMotion ? 0 : sweep * df);
   const target: Vec3 = [camera.target[0], camera.target[1] + (FRAMING.targetYRobot - FRAMING.targetYVehicle) * df, camera.target[2]];
   return { target, position: addVec3(target, turned) };
 }

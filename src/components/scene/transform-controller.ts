@@ -7,6 +7,10 @@
  * - Vuelta (robot → vehículo): 1,8 s × la fracción que falta, lineal.
  * - Se puede invertir a mitad de camino.
  * - Movimiento reducido: fundido corto (sale el lienzo, cambia la pose, entra).
+ *
+ * Tiempo real: la transformación dura lo mismo aunque el dispositivo dibuje
+ * pocos fotogramas por segundo; si hace falta, salta fotogramas en lugar de
+ * estirarse (ver `enableRealTimeTicker`).
  */
 
 import gsap from "gsap";
@@ -21,6 +25,22 @@ export const REDUCED_FADE_OUT = 0.15;
 export const REDUCED_FADE_IN = 0.2;
 /** Duración mínima de un tween, para que siempre haya al menos un fotograma. */
 const MIN_TWEEN_DURATION = 0.05;
+
+/**
+ * Desactiva el suavizado de retrasos de GSAP (`lagSmoothing(500, 33)` por
+ * defecto). Con él, un fotograma de más de 500 ms solo hace avanzar la línea de
+ * tiempo 33 ms: en un dispositivo que dibuja a 2 fps los 3,6 s de la ida
+ * pasarían a durar un minuto. Sin él, el tiempo de GSAP es el tiempo real y el
+ * ritmo épico (`remap`, cámara lenta incluida) se aplica sobre ese tiempo real.
+ *
+ * El suavizado vive en el reloj global de GSAP (`gsap.ticker`), no en cada
+ * línea de tiempo, así que se desactiva para toda la aplicación. El único otro
+ * uso de GSAP es el destello al encajar (0,9 s), que también debe ir en tiempo
+ * real.
+ */
+export function enableRealTimeTicker(): void {
+  gsap.ticker.lagSmoothing(0);
+}
 
 export type TransformTarget = 0 | 1;
 
@@ -56,6 +76,7 @@ export class TransformController {
     private readonly rhythm: EpicRhythm = EPIC_RHYTHM,
   ) {
     this.reducedMotion = options.reducedMotion ?? false;
+    enableRealTimeTicker();
   }
 
   /** Suscripción para `useSyncExternalStore`. */
