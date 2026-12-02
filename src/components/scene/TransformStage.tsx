@@ -2,29 +2,41 @@
 
 import { Canvas } from "@react-three/fiber";
 import gsap from "gsap";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 
+import { FINISH_CUES, reducedMotionCues, revertCues, transformCues } from "@/lib/audio/cues";
+import { SoundEngine } from "@/lib/audio/engine";
 import { getFinish, nextFinishId, parseFinishId, type FinishId } from "@/lib/finishes";
+import type { ColorZone, ZoneColors } from "@/lib/finishes/types";
 import { EPIC_RHYTHM } from "@/lib/rhythm/epic";
-import { CAR_RIG } from "@/lib/rigs/car";
 import { initialCamera } from "@/lib/scene/framing";
 import { qualityLevel, renderPixelRatio, type DisplayInfo, type QualityLevel } from "@/lib/scene/quality";
 import { isMoving, type TransformState } from "@/lib/transform/state";
+import { serializeZoneColors, withZoneColor } from "@/lib/ui/colors";
+import { accentTextOnGlass, readableTextOn } from "@/lib/ui/contrast";
+import { blockingSelectorFor, shortcutFor, SHORTCUT_KEYS } from "@/lib/ui/shortcuts";
+import { DEFAULT_VEHICLE_ID, isVehicleAvailable, rigFor, vehicleAt, type VehicleId } from "@/lib/vehicles";
 import type { WebGLStatus } from "@/lib/webgl";
 
+import { ColorControls } from "../ui/ColorControls";
+import { SoundToggle } from "../ui/SoundToggle";
+import { Telemetry } from "../ui/Telemetry";
+import { VehicleSelector } from "../ui/VehicleSelector";
 import { useDebugFlag, useFinishParam, useQualityParam, useReducedMotion, useWebGLSupport } from "./client-flags";
 import { DebugPanel } from "./DebugPanel";
 import { FinishBackOverlay, FinishFrontOverlay } from "./FinishOverlays";
 import { FinishSelect } from "./FinishSelect";
-import { TransformController } from "./transform-controller";
+import { REDUCED_FADE_OUT, TransformController } from "./transform-controller";
 import { TransformScene, type GpuInfo } from "./TransformScene";
-
-const STATE_LABEL: Readonly<Record<TransformState, string>> = {
-  vehicle: "Vehículo",
-  transforming: "Transformando…",
-  robot: "Robot",
-  reverting: "Volviendo…",
-};
 
 const BUTTON_LABEL: Readonly<Record<TransformState, string>> = {
   vehicle: "Transformar",
@@ -36,16 +48,6 @@ const BUTTON_LABEL: Readonly<Record<TransformState, string>> = {
 /** Plano de corte cercano y lejano de la cámara. */
 const CAMERA_NEAR = 0.1;
 const CAMERA_FAR = 300;
-
-/** Elementos que ya reaccionan a la barra espaciadora por sí mismos. */
-const SPACE_HANDLED_SELECTOR =
-  'button, a[href], input, select, textarea, summary, [contenteditable="true"], [role="button"], [role="slider"], [role="checkbox"], [role="switch"]';
-
-/** Elementos en los que una letra se escribe o selecciona una opción (no es un atajo). */
-const TYPING_SELECTOR = 'input, select, textarea, [contenteditable="true"]';
-
-/** Tecla que pasa al siguiente acabado. */
-const NEXT_FINISH_KEY = "a";
 
 function closestMatch(target: EventTarget | null, selector: string): boolean {
   return target instanceof Element && target.closest(selector) !== null;
@@ -71,16 +73,26 @@ function currentDisplay(): DisplayInfo {
   };
 }
 
+/** Colores elegidos por el usuario para un acabado; al cambiar de acabado se vuelve a los suyos. */
+interface CustomColors {
+  readonly finishId: FinishId;
+  readonly colors: ZoneColors;
+}
+
 /**
- * Escenario principal: lienzo 3D a pantalla completa con el coche, controles
- * provisionales para transformar y elegir acabado y, con `?debug=1`, el panel
- * de diagnóstico.
+ * Pantalla principal (maqueta 05): lienzo 3D a pantalla completa con paneles
+ * de cristal neutro (telemetría, sonido, vehículo, acabado, colores y botón
+ * Transformar/Volver), atajos de teclado y, con `?debug=1`, el panel de
+ * diagnóstico.
  *
  * Expone en el contenedor:
  * - `data-transform-state` (`vehicle | transforming | robot | reverting`),
- * - `data-webgl` (`pending | ready | unsupported`),
- * - `data-finish` (id del acabado activo) y `data-finish-ready` (`true` cuando
- *   la GPU ha terminado el primer fotograma de ese acabado).
+ * - `data-vehicle`, `data-finish` y `data-colors` (los cuatro hexadecimales
+ *   `#RRGGBB` de carrocería, detalles, acento y luces, separados por comas),
+ * - `data-webgl` (`pending | ready | unsupported`), `data-finish-ready`
+ *   (`true` cuando la GPU ha terminado el primer fotograma del acabado activo)
+ *   y `data-quality`,
+ * - la variable CSS `--accent` con el acento del acabado activo.
  */
 export function TransformStage() {
   const webglSupport = useWebGLSupport();
@@ -94,7 +106,12 @@ export function TransformStage() {
   const [chosenFinishId, setChosenFinishId] = useState<FinishId | null>(null);
   const finishId = chosenFinishId ?? parseFinishId(finishParam);
   const finish = getFinish(finishId);
-  const colors = finish.defaultColors;
+
+  const [customColors, setCustomColors] = useState<CustomColors | null>(null);
+  const colors = customColors?.finishId === finishId ? customColors.colors : finish.defaultColors;
+
+  const [vehicleId, setVehicleId] = useState<VehicleId>(DEFAULT_VEHICLE_ID);
+  const rig = rigFor(vehicleId);
 
   const [controller] = useState(() => new TransformController());
   useEffect(() => {
@@ -102,8 +119,14 @@ export function TransformStage() {
   }, [controller, reducedMotion]);
   useEffect(() => () => controller.dispose(), [controller]);
   const state = useSyncExternalStore(controller.subscribe, controller.getState, () => "vehicle" as const);
-  // El acabado no cambia con las piezas en movimiento: el selector y la tecla A se bloquean.
-  const finishLocked = isMoving(state);
+  // El acabado y el vehículo no cambian con las piezas en movimiento.
+  const locked = isMoving(state);
+
+  const [sound] = useState(() => new SoundEngine());
+  const [soundOn, setSoundOn] = useState(false);
+  useEffect(() => () => sound.dispose(), [sound]);
+
+  const [transformCount, setTransformCount] = useState(0);
 
   // `data-webgl="ready"` cuando la GPU ha completado el primer fotograma (ver `gpu-ready.ts`);
   // `data-finish-ready` cuando lo ha completado con el acabado activo.
@@ -116,32 +139,64 @@ export function TransformStage() {
 
   const changeFinish = useCallback(
     (id: FinishId) => {
-      if (isMoving(controller.getState())) return;
+      if (id === finishId || isMoving(controller.getState())) return;
       setChosenFinishId(id);
+      sound.playOneShot(FINISH_CUES);
+    },
+    [controller, finishId, sound],
+  );
+
+  const changeVehicle = useCallback(
+    (id: VehicleId) => {
+      if (!isVehicleAvailable(id) || isMoving(controller.getState())) return;
+      setVehicleId(id);
     },
     [controller],
   );
-  // Acabado activo para el atajo de teclado, que se registra una sola vez.
-  const finishIdRef = useRef(finishId);
-  useEffect(() => {
-    finishIdRef.current = finishId;
-  }, [finishId]);
+
+  const changeZone = useCallback(
+    (zone: ColorZone, value: string) => {
+      setCustomColors({ finishId, colors: withZoneColor(colors, zone, value) });
+    },
+    [finishId, colors],
+  );
+
+  const applyPalette = useCallback((next: ZoneColors) => setCustomColors({ finishId, colors: next }), [finishId]);
+
+  const toggleSound = useCallback(() => {
+    // Dentro del gesto del usuario: el `AudioContext` se crea aquí la primera vez.
+    const next = !sound.enabled;
+    sound.setEnabled(next);
+    setSoundOn(next);
+  }, [sound]);
 
   const fadeRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLSpanElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLOutputElement>(null);
   const gpuRef = useRef<HTMLParagraphElement>(null);
   const lastShownProgress = useRef(-1);
 
-  // Fundido de movimiento reducido y destello al encajar.
+  // Fundido de movimiento reducido, destello al encajar, contador y sonido.
   useEffect(
     () =>
       controller.on({
+        start(target) {
+          if (!sound.enabled) return;
+          const windows = rig.parts.map((part) => part.window);
+          const from = controller.progress;
+          if (controller.reducedMotion) sound.playSequence(reducedMotionCues(target, REDUCED_FADE_OUT));
+          else sound.playSequence(target === 1 ? transformCues(windows, from) : revertCues(windows, from));
+        },
+        seek() {
+          sound.stopScheduled();
+        },
         fade(opacity) {
           if (fadeRef.current) fadeRef.current.style.opacity = String(opacity);
         },
         complete(target) {
+          if (target === 1) setTransformCount((count) => count + 1);
           const flash = flashRef.current;
           if (target !== 1 || controller.reducedMotion || !flash) return;
           gsap.fromTo(
@@ -151,37 +206,52 @@ export function TransformStage() {
           );
         },
       }),
-    [controller],
+    [controller, sound, rig],
   );
 
-  // Atajos: barra espaciadora (transforma o vuelve) y A (siguiente acabado).
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.code === "Space" || event.key === " ") {
-        if (closestMatch(event.target, SPACE_HANDLED_SELECTOR)) return;
-        event.preventDefault();
-        if (!event.repeat) controller.toggle();
+  // Atajos: 1–4 (vehículo), A (siguiente acabado), M (sonido) y barra espaciadora.
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    const action = shortcutFor(event);
+    if (!action || closestMatch(event.target, blockingSelectorFor(action))) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    switch (action.kind) {
+      case "transform":
+        controller.toggle();
+        return;
+      case "vehicle": {
+        const id = vehicleAt(action.index);
+        if (id) changeVehicle(id);
         return;
       }
-      if (event.key.toLowerCase() === NEXT_FINISH_KEY) {
-        if (event.repeat || closestMatch(event.target, TYPING_SELECTOR)) return;
-        event.preventDefault();
-        changeFinish(nextFinishId(finishIdRef.current));
-      }
-    };
+      case "next-finish":
+        changeFinish(nextFinishId(finishId));
+        return;
+      case "toggle-sound":
+        toggleSound();
+        return;
+    }
+  });
+  useEffect(() => {
+    if (webglSupport === false) return;
+    const onKeyDown = (event: KeyboardEvent) => onShortcut(event);
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [controller, changeFinish]);
+  }, [webglSupport]);
 
-  const handleProgressFrame = useCallback((progress: number) => {
-    if (progress === lastShownProgress.current) return;
-    lastShownProgress.current = progress;
-    if (sliderRef.current && document.activeElement !== sliderRef.current) {
-      sliderRef.current.value = String(progress);
-    }
-    if (outputRef.current) outputRef.current.textContent = formatProgress(progress);
-  }, []);
+  const handleProgressFrame = useCallback(
+    (progress: number) => {
+      if (progress === lastShownProgress.current) return;
+      lastShownProgress.current = progress;
+      if (progressBarRef.current) progressBarRef.current.style.transform = `scaleX(${progress})`;
+      if (!debug) return;
+      if (sliderRef.current && document.activeElement !== sliderRef.current) {
+        sliderRef.current.value = String(progress);
+      }
+      if (outputRef.current) outputRef.current.textContent = formatProgress(progress);
+    },
+    [debug],
+  );
 
   const handleGpuInfo = useCallback((info: GpuInfo) => {
     const element = gpuRef.current;
@@ -204,22 +274,37 @@ export function TransformStage() {
     return { dpr: renderPixelRatio(display), quality: forced ?? qualityLevel(display) };
   }, [webglSupport, debug, qualityParam]);
 
+  const accentStyle = useMemo(
+    () =>
+      ({
+        background: finish.background,
+        "--accent": finish.ui.accent,
+        "--accent-ink": readableTextOn(finish.ui.accent),
+        "--accent-text": accentTextOnGlass(finish.ui.accent),
+      }) as CSSProperties,
+    [finish],
+  );
+
   let status: WebGLStatus = "pending";
   if (webglSupport === false) status = "unsupported";
   else if (webglSupport === true && hasRendered) status = "ready";
 
   const [camX, camY, camZ] = initialCamera().position;
+  const controlsVisible = webglSupport !== false;
 
   return (
     <div
       data-testid="scene"
       data-transform-state={state}
       data-webgl={status}
+      data-vehicle={vehicleId}
       data-finish={finish.id}
       data-finish-ready={readyFinishId === finish.id ? "true" : "false"}
+      data-colors={serializeZoneColors(colors)}
+      data-sound={soundOn ? "on" : "off"}
       data-quality={quality}
-      className="fixed inset-0 h-dvh w-full select-none overflow-hidden"
-      style={{ background: finish.background, color: finish.ui.foreground }}
+      className="hud-stage fixed inset-0 h-dvh w-full select-none overflow-hidden"
+      style={accentStyle}
     >
       <FinishBackOverlay overlays={finish.overlays} state={state} reducedMotion={reducedMotion} />
       <div ref={fadeRef} className="absolute inset-0">
@@ -245,12 +330,12 @@ export function TransformStage() {
               controller={controller}
               finish={finish}
               colors={colors}
-              rig={CAR_RIG}
+              rig={rig}
               quality={quality}
               debug={debug}
               reducedMotion={reducedMotion}
               onReady={handleReady}
-              onProgressFrame={debug ? handleProgressFrame : undefined}
+              onProgressFrame={handleProgressFrame}
               onGpuInfo={debug ? handleGpuInfo : undefined}
             />
           </Canvas>
@@ -276,43 +361,41 @@ export function TransformStage() {
         </div>
       ) : null}
 
-      <header className="pointer-events-none absolute left-4 top-4 flex flex-col items-start gap-2 sm:left-6 sm:top-6">
-        <h1
-          className="rounded-lg px-3 py-1.5 text-lg font-bold tracking-wide backdrop-blur-md"
-          style={{ background: finish.ui.panel }}
-        >
-          MechaShift
+      <header className="hud-top">
+        <h1 className="hud-glass hud-logo">
+          Mecha<b>Shift</b>
         </h1>
-        {webglSupport !== false ? (
-          <FinishSelect
-            value={finish.id}
-            onChange={changeFinish}
-            disabled={finishLocked}
-            foreground={finish.ui.foreground}
-            panel={finish.ui.panel}
-          />
-        ) : null}
       </header>
 
-      {webglSupport !== false ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-          <button
-            type="button"
-            onClick={() => controller.toggle()}
-            className="pointer-events-auto h-[52px] min-w-[200px] cursor-pointer rounded-full px-7 text-[19px] font-bold uppercase tracking-[0.06em] shadow-[0_8px_0_rgba(0,0,0,0.3),0_14px_30px_rgba(0,0,0,0.25)] transition-transform focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-current active:translate-y-1"
-            style={{ background: finish.ui.accent, color: finish.ui.accentForeground }}
-          >
-            {BUTTON_LABEL[state]}
-          </button>
-          <p
-            role="status"
-            aria-live="polite"
-            className="rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] backdrop-blur-md"
-            style={{ background: finish.ui.panel }}
-          >
-            {STATE_LABEL[state]}
-          </p>
-        </div>
+      {controlsVisible ? (
+        <>
+          <Telemetry
+            state={state}
+            transformCount={transformCount}
+            finishName={finish.shortName}
+            progressRef={progressBarRef}
+          />
+          <div className="hud-tools">
+            <SoundToggle enabled={soundOn} onToggle={toggleSound} />
+          </div>
+          <div className="hud-bottom">
+            <VehicleSelector value={vehicleId} isAvailable={isVehicleAvailable} onChange={changeVehicle} />
+            <div className="hud-dock">
+              <FinishSelect value={finish.id} onChange={changeFinish} disabled={locked} />
+              <span className="hud-sep" aria-hidden="true" />
+              <ColorControls colors={colors} onZoneChange={changeZone} onPalette={applyPalette} />
+              <button
+                type="button"
+                className="hud-go"
+                aria-keyshortcuts={SHORTCUT_KEYS.transform}
+                onClick={() => controller.toggle()}
+              >
+                {BUTTON_LABEL[state]}
+              </button>
+            </div>
+          </div>
+          <p className="hud-hint">Arrastra para girar · rueda para acercar</p>
+        </>
       ) : null}
 
       {debug ? <DebugPanel sliderRef={sliderRef} outputRef={outputRef} gpuRef={gpuRef} onSeek={handleSeek} /> : null}

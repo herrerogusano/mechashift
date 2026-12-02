@@ -3,7 +3,7 @@
  * liberarlos juntos y construcción del juego de materiales por ranura.
  */
 
-import type { Material } from "three";
+import type { Color, Material } from "three";
 
 import { COLOR_SLOTS, type ColorSlot } from "@/lib/rigs/types";
 
@@ -38,13 +38,47 @@ export class ResourceTracker {
   }
 }
 
+/**
+ * Material de una ranura y cómo cambia de color en vivo. `tint` actualiza las
+ * propiedades del material existente que dependen del color de la ranura.
+ */
+export interface SlotMaterial {
+  readonly material: Material;
+  tint(color: string): void;
+}
+
+type Colored = Material & { color: Color };
+type Glowing = Colored & { emissive: Color };
+
+/** El color de la ranura es el color base del material. */
+export function tintBase(material: Colored): SlotMaterial {
+  return { material, tint: (color) => material.color.set(color) };
+}
+
+/** El color de la ranura es a la vez el color base y el brillo propio (ojos, luces). */
+export function tintGlow(material: Glowing): SlotMaterial {
+  return {
+    material,
+    tint: (color) => {
+      material.color.set(color);
+      material.emissive.set(color);
+    },
+  };
+}
+
+/** El color de la ranura solo es el brillo propio; la base es fija (lava del infernal). */
+export function tintEmissive(material: Glowing): SlotMaterial {
+  return { material, tint: (color) => material.emissive.set(color) };
+}
+
 /** Fábrica de un material para una ranura y su color. */
-export type SlotMaterialFactory = (slot: ColorSlot, color: string) => Material;
+export type SlotMaterialFactory = (slot: ColorSlot, color: string) => SlotMaterial;
 
 /**
  * Crea un juego de materiales. `setup` prepara los recursos compartidos del
  * juego (texturas, registradas en `resources`) y devuelve la fábrica por
- * ranura; los materiales se registran aquí.
+ * ranura; los materiales se registran aquí. Los colores se cambian después con
+ * `setColors`, sobre los mismos materiales.
  */
 export function buildMaterialSet(
   colors: SlotColors,
@@ -52,9 +86,16 @@ export function buildMaterialSet(
 ): MaterialSet {
   const resources = new ResourceTracker();
   const factory = setup(resources);
-  const entries = COLOR_SLOTS.map((slot) => [slot, resources.track(factory(slot, colors[slot]))] as const);
+  const slots = COLOR_SLOTS.map((slot) => {
+    const entry = factory(slot, colors[slot]);
+    resources.track(entry.material);
+    return [slot, entry] as const;
+  });
   return {
-    materials: Object.fromEntries(entries) as Record<ColorSlot, Material>,
+    materials: Object.fromEntries(slots.map(([slot, entry]) => [slot, entry.material])) as Record<ColorSlot, Material>,
+    setColors(next) {
+      for (const [slot, entry] of slots) entry.tint(next[slot]);
+    },
     dispose: () => resources.dispose(),
   };
 }

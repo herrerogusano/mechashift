@@ -6,7 +6,7 @@ import { CAR_RIG } from "@/lib/rigs/car";
 import { applyKit } from "@/lib/rigs/kit";
 import type { ColorSlot } from "@/lib/rigs/types";
 
-import { createSlotMaterials, DEFAULT_FINISH_ID, FINISHES, getFinish, resolveSlotColors, ZONE_SLOTS } from "./index";
+import { createSlotMaterials, DEFAULT_FINISH_ID, FINISHES, getFinish, resolveSlotColors, slotZones } from "./index";
 import { LOW_POLY_PLANO, lowPolyScenery } from "./low-poly-plano";
 import type { ZoneColors } from "./types";
 
@@ -57,14 +57,14 @@ describe("acabado low-poly plano", () => {
     }
   });
 
-  it("usa los colores por defecto de la referencia", () => {
+  it("usa los colores por defecto de la referencia; los faros siguen a la zona Luces", () => {
     const colors = resolveSlotColors(LOW_POLY_PLANO);
     expect(colors).toEqual({
       primary: "#E4573D",
       secondary: "#33414F",
       accent: "#FFD166",
       eyes: "#7AF0FF",
-      glow: "#fff6d6",
+      glow: "#7AF0FF",
       tire: "#262b33",
       glass: "#4e7390",
     });
@@ -72,8 +72,8 @@ describe("acabado low-poly plano", () => {
 
   it("acepta los cuatro colores de zona y los aplica a sus ranuras", () => {
     const { materials } = createSlotMaterials(LOW_POLY_PLANO, CUSTOM_ZONES);
-    for (const [zone, slot] of Object.entries(ZONE_SLOTS)) {
-      const expected = new Color(CUSTOM_ZONES[zone as keyof ZoneColors]);
+    for (const [slot, zone] of Object.entries(slotZones(LOW_POLY_PLANO)) as [ColorSlot, keyof ZoneColors][]) {
+      const expected = new Color(CUSTOM_ZONES[zone]);
       expect(standard(materials[slot]).color.equals(expected), `${zone} → ${slot}`).toBe(true);
     }
     // Las ranuras fijas no dependen de las zonas.

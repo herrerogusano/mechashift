@@ -25,8 +25,21 @@ export function nextFinish(id: FinishId): FinishId {
   return FINISHES[(index + 1) % FINISHES.length]?.id ?? DEFAULT_FINISH_ID;
 }
 
-export function finishSelect(page: Page): Locator {
-  return page.getByRole("combobox", { name: "Acabado" });
+/** Grupo de opciones «Acabado» de la interfaz (maqueta 05). */
+export function finishGroup(page: Page): Locator {
+  return page.getByRole("radiogroup", { name: "Acabado" });
+}
+
+/** Opción de un acabado, por su id. */
+export function finishRadio(page: Page, id: FinishId): Locator {
+  const name = FINISHES.find((finish) => finish.id === id)?.name ?? id;
+  return finishGroup(page).getByRole("radio", { name, exact: true });
+}
+
+/** Comprueba que la opción marcada del grupo es la del acabado `id` (y solo ella). */
+export async function expectFinishChecked(page: Page, id: FinishId): Promise<void> {
+  await expect(finishRadio(page, id)).toHaveAttribute("aria-checked", "true");
+  await expect(finishGroup(page).locator('[role="radio"][aria-checked="true"]')).toHaveCount(1);
 }
 
 export interface GpuMemory {

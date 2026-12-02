@@ -54,8 +54,9 @@ export default defineConfig({
       args: [...WEBGL_SOFTWARE_ARGS],
     },
   },
-  // Las pruebas de los siete acabados son de escritorio (`acabados.spec.ts`) y
-  // las de móvil emulado, de tres acabados (`acabados-movil.spec.ts`).
+  // Las pruebas de los siete acabados y de los colores por zona son de escritorio
+  // (`acabados.spec.ts` y `*-escritorio.spec.ts`); las de móvil emulado, de tres
+  // acabados y de la interfaz táctil (`*-movil.spec.ts`). El resto se ejecuta en los dos.
   projects: [
     {
       name: "escritorio",
@@ -66,7 +67,7 @@ export default defineConfig({
       name: "movil",
       // Perfil de teléfono con Chromium (viewport, densidad, táctil y agente móvil).
       use: { ...devices["Pixel 7"] },
-      testIgnore: "**/acabados.spec.ts",
+      testIgnore: ["**/acabados.spec.ts", "**/*-escritorio.spec.ts"],
     },
   ],
   // Con BASE_URL se prueba un despliegue existente; si no, el build de producción local.

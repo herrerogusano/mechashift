@@ -96,12 +96,12 @@ describe("texturas procedurales", () => {
     expect(a).not.toEqual(b);
   });
 
-  it("las rayas de peligro alternan amarillo y negro a partes iguales", () => {
+  it("las rayas de peligro alternan franjas claras (para teñir con el acento) y negras a partes iguales", () => {
     const hazard = plateTexturePixels("hazard");
     expect(hazard.width).toBe(PLATE_TEXTURE_SIZE);
-    const yellow = share(hazard, ([r, g, b]) => r > 180 && g > 120 && b < 60);
+    const light = share(hazard, ([r, g, b]) => r > 200 && g > 200 && b > 200);
     const dark = share(hazard, ([r, g, b]) => r < 60 && g < 60 && b < 60);
-    expect(yellow).toBeGreaterThan(0.4);
+    expect(light).toBeGreaterThan(0.4);
     expect(dark).toBeGreaterThan(0.4);
   });
 

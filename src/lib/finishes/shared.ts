@@ -17,14 +17,6 @@ export const DEFAULT_SPARK_SPEED = 3.2;
 export const DEFAULT_SPARK_SIZE = 0.09;
 
 /**
- * Paneles de la interfaz provisional. Se usan con algo más de opacidad que los
- * paneles de cristal de las referencias para garantizar el contraste del texto
- * sobre la escena 3D (la interfaz definitiva es de la tarea 3).
- */
-export const LIGHT_PANEL = "rgba(255, 255, 255, 0.62)";
-export const DARK_PANEL = "rgba(8, 10, 16, 0.62)";
-
-/**
  * Marca (`object.userData[DETAIL_MESH_FLAG] === true`) de las mallas
  * decorativas: las que no son la primera malla de su pieza del rig, y los
  * adornos del entorno que un acabado quiera tratar igual. Con calidad baja,
