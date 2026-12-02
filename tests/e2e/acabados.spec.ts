@@ -3,7 +3,15 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { blockingViolations } from "./utils/a11y";
 import { armAnimationCaptures, readAnimationCaptures, waitForAnimationFrames } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
-import { FINISHES, finishSelect, nextFinish, readGpuMemory, type FinishId } from "./utils/finishes";
+import {
+  expectFinishChecked,
+  finishGroup,
+  finishRadio,
+  FINISHES,
+  nextFinish,
+  readGpuMemory,
+  type FinishId,
+} from "./utils/finishes";
 import { diffRatio, nonUniformRatio, type RgbaImage } from "./utils/pixels";
 import {
   annotateCycle,
@@ -106,7 +114,7 @@ test.describe("acabados", () => {
       const errors = collectBrowserErrors(page);
       const scene = await open(page, `/?finish=${finish.id}`);
       await expect(scene).toHaveAttribute("data-finish", finish.id);
-      await expect(finishSelect(page)).toHaveValue(finish.id);
+      await expectFinishChecked(page, finish.id);
       await fullCycle(page, scene);
       expect(errors).toEqual([]);
     });
@@ -177,33 +185,32 @@ test.describe("acabados", () => {
   test("el selector y la tecla A cambian el acabado en vivo como vehículo y como robot", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const scene = await open(page, "/");
-    const select = finishSelect(page);
-    await expect(select).toHaveValue("low-poly-plano");
-    await expect(select).toHaveAccessibleName("Acabado");
+    await expectFinishChecked(page, "low-poly-plano");
+    await expect(finishGroup(page)).toHaveAccessibleName("Acabado");
 
-    // Vehículo: selector y tecla A (fuera del selector, que usa las letras para elegir opción).
-    await select.selectOption({ label: "Metálico pulido" });
+    // Vehículo: opción del grupo y tecla A.
+    await finishRadio(page, "metalico-pulido").click();
     await waitForFinish(scene, "metalico-pulido");
-    await select.blur();
     await page.keyboard.press("a");
     await waitForFinish(scene, "comic");
-    await expect(select).toHaveValue("comic");
+    await expectFinishChecked(page, "comic");
 
-    // Mientras se transforma, el acabado no cambia: el selector se bloquea y la tecla A no hace nada.
+    // Mientras se transforma, el acabado no cambia: las opciones se desactivan y la tecla A no hace nada.
     await page.getByRole("button", { name: "Transformar" }).click();
     await expect(scene).toHaveAttribute("data-transform-state", "transforming");
-    await expect(select).toBeDisabled();
+    await expect(finishRadio(page, "neon")).toHaveAttribute("aria-disabled", "true");
+    // Playwright no hace clic en un control `aria-disabled`: se despacha el clic directamente.
+    await finishRadio(page, "neon").dispatchEvent("click");
     await page.keyboard.press("a");
     await expect(scene).toHaveAttribute("data-finish", "comic");
     await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
     await expect(scene).toHaveAttribute("data-finish", "comic");
-    await expect(select).toBeEnabled();
+    await expect(finishRadio(page, "neon")).not.toHaveAttribute("aria-disabled", "true");
 
-    // Robot: selector y tecla A.
-    await select.selectOption({ label: "Neón sci-fi" });
+    // Robot: opción del grupo y tecla A.
+    await finishRadio(page, "neon").click();
     await waitForFinish(scene, "neon");
     await expect(scene).toHaveAttribute("data-transform-state", "robot");
-    await select.blur();
     await page.keyboard.press("A");
     await waitForFinish(scene, "juguete");
     await expect(scene).toHaveAttribute("data-transform-state", "robot");
@@ -222,12 +229,11 @@ test.describe("acabados", () => {
   test("axe sin violaciones serias ni críticas con cada uno de los siete acabados", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     const scene = await open(page, "/");
-    const select = finishSelect(page);
-    await expect(select).toHaveAccessibleName("Acabado");
+    await expect(finishGroup(page)).toHaveAccessibleName("Acabado");
     for (const finish of FINISHES) {
-      await select.selectOption(finish.id);
+      await finishRadio(page, finish.id).click();
       await waitForFinish(scene, finish.id);
-      await expect(select.locator("option:checked")).toHaveText(finish.name);
+      await expectFinishChecked(page, finish.id);
       expect(await blockingViolations(page), finish.id).toEqual([]);
     }
     expect(errors).toEqual([]);
@@ -259,7 +265,7 @@ test.describe("acabados", () => {
     const errors = collectBrowserErrors(page);
     const scene = await open(page, "/?finish=no-existe");
     await expect(scene).toHaveAttribute("data-finish", "low-poly-plano");
-    await expect(finishSelect(page)).toHaveValue("low-poly-plano");
+    await expectFinishChecked(page, "low-poly-plano");
     expect(errors).toEqual([]);
   });
 

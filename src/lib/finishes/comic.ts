@@ -24,15 +24,8 @@ import { OutlineEffect } from "three/addons/effects/OutlineEffect.js";
 
 import { backInOut } from "@/lib/easing";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import {
-  DEFAULT_EYE_LIGHT,
-  DEFAULT_SPARK_SPEED,
-  DEFAULT_SWEEP,
-  DETAIL_MESH_FLAG,
-  FLOOR_ROTATION_X,
-  LIGHT_PANEL,
-} from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, DETAIL_MESH_FLAG, FLOOR_ROTATION_X } from "./shared";
 import type { Finish, FinishEnvironment, FinishRenderContext, RenderPipeline } from "./types";
 
 /** Tonos del sombreado (rampa de tres escalones). */
@@ -177,17 +170,24 @@ export function createComicPipeline({ renderer, scene, camera, quality }: Finish
 export const COMIC: Finish = {
   id: "comic",
   name: "Cel-shading de cómic",
+  shortName: "Cómic",
   defaultColors: { body: "#FFD23F", details: "#3A3F73", accent: "#FF3B5C", lights: "#41E2FF" },
-  fixedSlotColors: { glow: "#ffffff", tire: "#1d1b2e", glass: "#5fb8ff" },
+  fixedSlotColors: { tire: "#1d1b2e", glass: "#5fb8ff" },
+  zoneEffects: {
+    body: "Tinta plana de la carrocería, con sus tres tonos de sombra.",
+    details: "Tinta plana de los detalles.",
+    accent: "Tinta plana del acento.",
+    lights: "Faros, pilotos y ojos (con su brillo).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, (resources) => {
       // Una rampa por juego de materiales, compartida por las siete ranuras.
       const gradient = resources.track(createToonGradient());
       return (slot, color) => {
         if (slot === "glow" || slot === "eyes") {
-          return new MeshToonMaterial({ color, emissive: color, emissiveIntensity: 1, gradientMap: gradient });
+          return tintGlow(new MeshToonMaterial({ color, emissive: color, emissiveIntensity: 1, gradientMap: gradient }));
         }
-        return new MeshToonMaterial({ color, gradientMap: gradient });
+        return tintBase(new MeshToonMaterial({ color, gradientMap: gradient }));
       };
     });
   },
@@ -223,5 +223,5 @@ export const COMIC: Finish = {
   },
   // Cómic: sin piezas extra (ya se distingue por la tinta), como la referencia.
   kits: { car: [] },
-  ui: { accent: "#ff3b5c", accentForeground: "#ffffff", foreground: "#14121f", panel: LIGHT_PANEL },
+  ui: { accent: "#FFD23F", swatch: "#FF3B5C" },
 };

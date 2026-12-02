@@ -53,12 +53,23 @@ export interface ZoneColors {
 
 export type ColorZone = keyof ZoneColors;
 
+/** Ranuras del rig cuyo color sale de una zona del usuario. */
+export type ZoneSlot = Exclude<ColorSlot, "tire" | "glass">;
+
+/** Ranuras con color fijo del acabado (no dependen de las zonas). */
+export type FixedSlot = Extract<ColorSlot, "tire" | "glass">;
+
 /** Color de cada ranura del rig, ya resuelto. */
 export type SlotColors = Readonly<Record<ColorSlot, string>>;
 
 /** Materiales de las siete ranuras y los recursos que comparten (texturas). */
 export interface MaterialSet {
   readonly materials: Readonly<Record<ColorSlot, Material>>;
+  /**
+   * Cambia el color de los materiales existentes (sin crear ni liberar
+   * ninguno), respetando cómo usa cada ranura su color en el acabado.
+   */
+  setColors(colors: SlotColors): void;
   /** Libera materiales y texturas. */
   dispose(): void;
 }
@@ -193,7 +204,18 @@ export interface EdgeLinesSpec {
   readonly thresholdAngle: number;
   readonly opacity: number;
   /** Color de las aristas por ranura (las ranuras que faltan no llevan aristas). */
-  readonly colors: Readonly<Partial<Record<ColorSlot, { readonly color: string; readonly boost: number }>>>;
+  readonly colors: Readonly<Partial<Record<ColorSlot, EdgeLineColor>>>;
+}
+
+/**
+ * Color de las aristas de una ranura: el de una zona del usuario (`zone`) o,
+ * si no la tiene, el color fijo `color`; multiplicado por `boost` para que
+ * brille con el resplandor.
+ */
+export interface EdgeLineColor {
+  readonly color: string;
+  readonly boost: number;
+  readonly zone?: ColorZone;
 }
 
 export interface FinishEffects {
@@ -242,11 +264,24 @@ export interface GeometryStyle {
 
 export interface Finish {
   readonly id: FinishId;
-  /** Nombre visible en la interfaz. */
+  /** Nombre visible en la interfaz (nombre accesible del botón del acabado). */
   readonly name: string;
+  /** Nombre corto de la etiqueta del botón y de la telemetría (maqueta 05). */
+  readonly shortName: string;
   readonly defaultColors: ZoneColors;
   /** Colores de las ranuras que no dependen de las zonas del usuario. */
-  readonly fixedSlotColors: Readonly<Pick<Record<ColorSlot, string>, "glow" | "tire" | "glass">>;
+  readonly fixedSlotColors: Readonly<Record<FixedSlot, string>>;
+  /**
+   * Zona que tiñe cada ranura cuando no es la habitual (`DEFAULT_SLOT_ZONES`).
+   * Por ejemplo, en el neón las piezas de acento son chapa negra como la
+   * carrocería y la zona Acento tiñe las aristas de luz.
+   */
+  readonly slotZones?: Readonly<Partial<Record<ZoneSlot, ColorZone>>>;
+  /**
+   * Qué cambia cada zona en este acabado, en palabras (se documenta en el
+   * README y se comprueba en las pruebas E2E).
+   */
+  readonly zoneEffects: Readonly<Record<ColorZone, string>>;
   /** Fábrica de materiales: un material nuevo por ranura con su color. */
   createMaterials(colors: SlotColors): MaterialSet;
   readonly geometry: GeometryStyle;
@@ -276,11 +311,13 @@ export interface Finish {
   readonly overlays: FinishOverlays;
   /** Kit de piezas decorativas por rig (puede estar vacío si la referencia no añade piezas). */
   readonly kits: Readonly<Partial<Record<RigId, readonly KitAddition[]>>>;
-  /** Colores de la interfaz provisional: acento, texto sobre él, texto y panel. */
+  /**
+   * Colores del botón del acabado en la interfaz (`--a` y `--b` de los botones
+   * de acabado de la maqueta 02). `accent` es además el color de acento de toda
+   * la interfaz mientras el acabado está activo.
+   */
   readonly ui: {
     readonly accent: string;
-    readonly accentForeground: string;
-    readonly foreground: string;
-    readonly panel: string;
+    readonly swatch: string;
   };
 }

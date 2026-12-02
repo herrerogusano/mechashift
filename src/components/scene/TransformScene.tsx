@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Group, PointLight } from "three";
 
 import type { Finish, FinishId, ZoneColors } from "@/lib/finishes/types";
@@ -82,8 +82,10 @@ export function TransformScene({
   useEffect(() => director.setFlags({ debug, reducedMotion }), [director, debug, reducedMotion]);
   useEffect(() => director.mount(get()), [director, get]);
 
-  // Recursos del acabado: se crean al elegirlo y se liberan al cambiarlo.
-  const runtime = useMemo(() => new FinishRuntime(finish, colors, rig), [finish, colors, rig]);
+  // Recursos del acabado: se crean al elegirlo (con sus colores por defecto) y se liberan al
+  // cambiarlo. Los colores del usuario se aplican en vivo sobre los mismos materiales.
+  const runtime = useMemo(() => new FinishRuntime(finish, finish.defaultColors, rig), [finish, rig]);
+  useLayoutEffect(() => runtime.setColors(colors), [runtime, colors]);
   useEffect(() => {
     const detach = director.attach(runtime, get(), quality);
     return () => {

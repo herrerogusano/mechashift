@@ -21,8 +21,8 @@ import { HALF_PI, TAU, parkMiller, type Vec3 } from "@/lib/math";
 import { box, prism3, pyramid } from "@/lib/rigs/builders";
 import type { ColorSlot } from "@/lib/rigs/types";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DEFAULT_SWEEP, LIGHT_PANEL } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_SWEEP } from "./shared";
 import type { Finish, FinishEnvironment } from "./types";
 
 const H = HALF_PI;
@@ -131,15 +131,26 @@ const EMISSIVE_INTENSITY: Readonly<Partial<Record<ColorSlot, number>>> = { glow:
 export const LOW_POLY_PLANO: Finish = {
   id: "low-poly-plano",
   name: "Low-poly plano",
+  shortName: "Low-poly",
   defaultColors: { body: "#E4573D", details: "#33414F", accent: "#FFD166", lights: "#7AF0FF" },
-  fixedSlotColors: { glow: "#fff6d6", tire: "#262b33", glass: "#4e7390" },
+  fixedSlotColors: { tire: "#262b33", glass: "#4e7390" },
+  zoneEffects: {
+    body: "Color mate de la carrocería.",
+    details: "Color mate de los detalles (rejilla, paragolpes, torso).",
+    accent: "Color mate del acento (llantas, aletas facetadas, cresta).",
+    lights: "Faros, pilotos y ojos (con su brillo).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, () => (slot, color) => {
       const emissiveIntensity = EMISSIVE_INTENSITY[slot];
       if (emissiveIntensity !== undefined) {
-        return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity, flatShading: true, roughness: 0.6 });
+        return tintGlow(
+          new MeshStandardMaterial({ color, emissive: color, emissiveIntensity, flatShading: true, roughness: 0.6 }),
+        );
       }
-      return new MeshStandardMaterial({ color, roughness: slot === "glass" ? 0.45 : 0.88, metalness: 0, flatShading: true });
+      return tintBase(
+        new MeshStandardMaterial({ color, roughness: slot === "glass" ? 0.45 : 0.88, metalness: 0, flatShading: true }),
+      );
     });
   },
   geometry: { bevel: 0.26, bevelSegments: 1, rounded: false, cylinderSegments: 6 },
@@ -190,5 +201,5 @@ export const LOW_POLY_PLANO: Finish = {
       { partId: "head", shapes: [pyramid(0.1, 0.22, { offset: [0, 0.38, -0.12], slot: "accent" })] },
     ],
   },
-  ui: { accent: "#ffd166", accentForeground: "#2b2118", foreground: "#2b2118", panel: LIGHT_PANEL },
+  ui: { accent: "#E4573D", swatch: "#FFD166" },
 };

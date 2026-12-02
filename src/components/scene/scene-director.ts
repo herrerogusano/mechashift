@@ -341,6 +341,8 @@ export class SceneDirector {
     if (eyes) eyes.material.emissiveIntensity = eyes.base * (EYES_OFF_LEVEL + (1 - EYES_OFF_LEVEL) * level);
     const head = this.parts.get(runtime.rig.headPartId);
     if (this.headLight && head) {
+      // El color sigue a la zona Luces, que se cambia en vivo.
+      this.headLight.color.copy(runtime.eyeColor);
       this.headLight.intensity = runtime.finish.effects.eyeLight * level;
       this.headLight.position.set(head.position.x, head.position.y + bob, head.position.z + EYE_LIGHT_FORWARD);
     }

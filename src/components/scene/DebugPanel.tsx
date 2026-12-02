@@ -21,7 +21,7 @@ interface DebugPanelProps {
 export function DebugPanel({ sliderRef, outputRef, gpuRef, onSeek }: DebugPanelProps) {
   const id = useId();
   return (
-    <div className="pointer-events-auto absolute right-4 top-4 z-10 w-64 rounded-xl border border-black/10 bg-white/85 px-4 py-3 text-sm text-[#2b2118] shadow-lg backdrop-blur-md sm:right-6 sm:top-6">
+    <div className="hud-debug pointer-events-auto absolute z-10 w-64 rounded-xl border border-black/10 bg-white/85 px-4 py-3 text-sm text-[#2b2118] shadow-lg backdrop-blur-md">
       <p className="font-semibold">Diagnóstico</p>
       <label htmlFor={id} className="mt-2 block">
         Progreso de la transformación

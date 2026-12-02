@@ -52,8 +52,10 @@ const GRIME_SCRATCHES = 60;
 
 /**
  * Chapa del mecha industrial (`tex(kind)` de la referencia): `hazard` son
- * rayas diagonales amarillas y negras; `grime`, blanco para teñir con el color
- * del material. Las dos llevan manchas y arañazos de desgaste.
+ * rayas diagonales claras y negras; `grime`, blanco. Las franjas claras y el
+ * blanco se tiñen con el color del material (en las rayas, la zona Acento, que
+ * por defecto es el amarillo `#f2b705` de la referencia). Las dos llevan
+ * manchas y arañazos de desgaste.
  */
 export function plateTexturePixels(kind: "hazard" | "grime"): TexturePixels {
   return memo(`plate:${kind}`, () => {
@@ -62,7 +64,7 @@ export function plateTexturePixels(kind: "hazard" | "grime"): TexturePixels {
     // Misma semilla que la referencia: la longitud del nombre por 97.
     const rnd = parkMiller(kind.length * 97);
     if (kind === "hazard") {
-      g.fillRect(0, 0, size, size, hexColor("#f2b705"));
+      g.fillRect(0, 0, size, size, hexColor("#ffffff"));
       const ink = hexColor("#17150f");
       // Paralelogramos (i, 0) (i + 32, 0) (i + 288, 256) (i + 256, 256) cada 64 px.
       g.fillWhere((x, y) => {

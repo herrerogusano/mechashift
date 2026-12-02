@@ -23,8 +23,8 @@ import { power4InOut } from "@/lib/easing";
 import { HALF_PI, TAU } from "@/lib/math";
 import { box, cylinder } from "@/lib/rigs/builders";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DARK_PANEL, DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SIZE, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, FLOOR_ROTATION_X } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SIZE, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, FLOOR_ROTATION_X } from "./shared";
 import type { Finish, FinishEnvironment } from "./types";
 
 const H = HALF_PI;
@@ -87,24 +87,33 @@ const SPOKES = [0, 1, 2, 3, 4].map((k) =>
 export const METALICO_PULIDO: Finish = {
   id: "metalico-pulido",
   name: "Metálico pulido",
+  shortName: "Metálico",
   defaultColors: { body: "#0F3FBF", details: "#2A2E35", accent: "#C9CFD8", lights: "#56C8FF" },
-  fixedSlotColors: { glow: "#e9f4ff", tire: "#121316", glass: "#0b0f16" },
+  fixedSlotColors: { tire: "#121316", glass: "#0b0f16" },
+  zoneEffects: {
+    body: "Color de la pintura metalizada con laca.",
+    details: "Color del metal de los detalles.",
+    accent: "Color de las molduras cromadas, radios y retrovisores.",
+    lights: "Faros, pilotos y ojos (con su brillo).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, () => (slot, color) => {
       switch (slot) {
         case "primary":
-          return new MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04 });
+          return tintBase(
+            new MeshPhysicalMaterial({ color, metalness: 0.75, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.04 }),
+          );
         case "secondary":
-          return new MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.32 });
+          return tintBase(new MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.32 }));
         case "accent":
-          return new MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.14 });
+          return tintBase(new MeshPhysicalMaterial({ color, metalness: 1, roughness: 0.14 }));
         case "glass":
-          return new MeshPhysicalMaterial({ color, metalness: 0.2, roughness: 0.02, clearcoat: 1 });
+          return tintBase(new MeshPhysicalMaterial({ color, metalness: 0.2, roughness: 0.02, clearcoat: 1 }));
         case "tire":
-          return new MeshStandardMaterial({ color, roughness: 0.75 });
+          return tintBase(new MeshStandardMaterial({ color, roughness: 0.75 }));
         case "glow":
         case "eyes":
-          return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 3.5 : 2.2 });
+          return tintGlow(new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 3.5 : 2.2 }));
       }
     });
   },
@@ -165,5 +174,5 @@ export const METALICO_PULIDO: Finish = {
       },
     ],
   },
-  ui: { accent: "#e8edf5", accentForeground: "#0b0e14", foreground: "#ffffff", panel: DARK_PANEL },
+  ui: { accent: "#0F3FBF", swatch: "#C9CFD8" },
 };

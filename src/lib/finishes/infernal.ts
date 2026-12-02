@@ -36,8 +36,8 @@ import { QUALITY_SETTINGS, scaledCount } from "@/lib/scene/quality";
 import { isMoving } from "@/lib/transform/state";
 
 import { FIRE_CAPACITY, FIRE_EMIT_RATE, FireSystem } from "./infernal-fire";
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DARK_PANEL, DEFAULT_SWEEP, FLOOR_ROTATION_X } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintEmissive, tintGlow } from "./resources";
+import { DEFAULT_SWEEP, FLOOR_ROTATION_X } from "./shared";
 import { CRACKS_SEED_BODY, CRACKS_SEED_FLOOR, createPixelTexture, cracksTexturePixels } from "./textures";
 import type { EnvironmentContext, EnvironmentFrame, Finish, FinishEnvironment, FinishRenderContext, RenderPipeline } from "./types";
 
@@ -235,8 +235,15 @@ function spikes(x: number, zs: readonly number[]): PartShape[] {
 export const INFERNAL: Finish = {
   id: "infernal",
   name: "Infernal",
+  shortName: "Infernal",
   defaultColors: { body: "#54403A", details: "#2A2426", accent: "#FF6A1A", lights: "#FF3A0A" },
-  fixedSlotColors: { glow: "#ffd08a", tire: "#0d0a0a", glass: "#2b0a06" },
+  fixedSlotColors: { tire: "#0d0a0a", glass: "#2b0a06" },
+  zoneEffects: {
+    body: "Color de la roca de la carrocería (las grietas incandescentes se mantienen).",
+    details: "Color del metal oscuro de los detalles.",
+    accent: "Color del brillo de la lava (cuernos, púas, llantas y detalles de acento), sobre su base oscura.",
+    lights: "Faros, pilotos y ojos (con su brillo y la luz de los ojos).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, (resources) => {
       // Grietas de la carrocería, compartidas por el juego de materiales.
@@ -245,25 +252,31 @@ export const INFERNAL: Finish = {
         switch (slot) {
           case "glow":
           case "eyes":
-            return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 7 : 2.5 });
+            return tintGlow(new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 7 : 2.5 }));
           case "accent":
             // Lava: el color de acento brilla sobre una base oscura.
-            return new MeshStandardMaterial({ color: "#3a1206", emissive: color, emissiveIntensity: 1.6, roughness: 0.5 });
+            return tintEmissive(
+              new MeshStandardMaterial({ color: "#3a1206", emissive: color, emissiveIntensity: 1.6, roughness: 0.5 }),
+            );
           case "primary":
-            return new MeshStandardMaterial({
-              color,
-              roughness: 0.78,
-              metalness: 0.55,
-              emissive: "#ffffff",
-              emissiveMap: cracks,
-              emissiveIntensity: 1.6,
-            });
+            return tintBase(
+              new MeshStandardMaterial({
+                color,
+                roughness: 0.78,
+                metalness: 0.55,
+                emissive: "#ffffff",
+                emissiveMap: cracks,
+                emissiveIntensity: 1.6,
+              }),
+            );
           case "tire":
-            return new MeshStandardMaterial({ color, roughness: 0.9, emissive: "#ff4a10", emissiveIntensity: 0.25 });
+            return tintBase(new MeshStandardMaterial({ color, roughness: 0.9, emissive: "#ff4a10", emissiveIntensity: 0.25 }));
           case "glass":
-            return new MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.6, emissive: "#5a1000", emissiveIntensity: 0.6 });
+            return tintBase(
+              new MeshStandardMaterial({ color, roughness: 0.15, metalness: 0.6, emissive: "#5a1000", emissiveIntensity: 0.6 }),
+            );
           case "secondary":
-            return new MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.9 });
+            return tintBase(new MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.9 }));
         }
       };
     });
@@ -312,5 +325,5 @@ export const INFERNAL: Finish = {
       { partId: "sillF", shapes: spikes(0.2, [0]) },
     ],
   },
-  ui: { accent: "#ff5a1a", accentForeground: "#160806", foreground: "#ffe9d6", panel: DARK_PANEL },
+  ui: { accent: "#FF5A1A", swatch: "#2A1D18" },
 };

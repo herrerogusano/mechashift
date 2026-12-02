@@ -30,9 +30,10 @@ import {
   isFinishId,
   nextFinishId,
   parseFinishId,
-  ZONE_SLOTS,
+  resolveSlotColors,
+  slotZones,
 } from "./index";
-import type { EnvironmentFrame, Finish, FinishId, ZoneColors } from "./types";
+import type { ColorZone, EnvironmentFrame, Finish, FinishId, ZoneColors } from "./types";
 
 /** Paso del barrido de progreso y de las curvas de frenado. */
 const SWEEP_STEP = 0.01;
@@ -188,19 +189,55 @@ describe.each(FINISH_IDS)("acabado %s", (id) => {
 
   it("acepta los cuatro colores de zona (mayúsculas y minúsculas) y los aplica a sus ranuras", () => {
     const { materials, dispose } = createSlotMaterials(finish, CUSTOM_ZONES);
-    for (const [zone, slot] of Object.entries(ZONE_SLOTS) as [keyof ZoneColors, ColorSlot][]) {
+    for (const [slot, zone] of Object.entries(slotZones(finish)) as [ColorSlot, ColorZone][]) {
       const expected = new Color(CUSTOM_ZONES[zone]);
       const material = materials[slot];
-      if (id === "industrial" && slot === "accent") {
-        // Rayas de peligro: la textura lleva su propio color, como en la referencia.
-        expect(material).toBeInstanceOf(MeshStandardMaterial);
-        expect((material as MeshStandardMaterial).map).toBeInstanceOf(Texture);
-        continue;
-      }
       const tinted = [colorOf(material, "color"), colorOf(material, "emissive")].some((c) => c?.equals(expected));
       expect(tinted, `${zone} → ${slot}`).toBe(true);
     }
     dispose();
+  });
+
+  it("la zona Luces tiñe los ojos y también los faros y pilotos (ranura glow)", () => {
+    expect(slotZones(finish).eyes).toBe("lights");
+    expect(slotZones(finish).glow).toBe("lights");
+    const slots = resolveSlotColors(finish, CUSTOM_ZONES);
+    expect(slots.eyes).toBe(CUSTOM_ZONES.lights);
+    expect(slots.glow).toBe(CUSTOM_ZONES.lights);
+  });
+
+  it("cada una de las cuatro zonas tiñe algo en este acabado (una ranura o unas aristas de luz)", () => {
+    const edgeZones = Object.values(finish.effects.edgeLines?.colors ?? {}).map((line) => line?.zone);
+    for (const zone of ["body", "details", "accent", "lights"] as const) {
+      const tintsSlot = Object.values(slotZones(finish)).includes(zone);
+      expect(tintsSlot || edgeZones.includes(zone), zone).toBe(true);
+      expect(finish.zoneEffects[zone].length, `descripción de ${zone}`).toBeGreaterThan(10);
+    }
+  });
+
+  it("cambia los colores en vivo sobre los mismos materiales, sin crear ni liberar ninguno", () => {
+    const set = createSlotMaterials(finish);
+    const before = { ...set.materials };
+    const disposeSpies = Object.values(set.materials).map((m) => vi.spyOn(m, "dispose"));
+    const snapshot = () =>
+      COLOR_SLOTS.map((slot) => [colorOf(set.materials[slot], "color")?.getHex(), colorOf(set.materials[slot], "emissive")?.getHex()]);
+    const initial = snapshot();
+
+    set.setColors(resolveSlotColors(finish, CUSTOM_ZONES));
+    for (const slot of COLOR_SLOTS) expect(set.materials[slot], slot).toBe(before[slot]);
+    for (const [slot, zone] of Object.entries(slotZones(finish)) as [ColorSlot, ColorZone][]) {
+      const expected = new Color(CUSTOM_ZONES[zone]);
+      const material = set.materials[slot];
+      expect([colorOf(material, "color"), colorOf(material, "emissive")].some((c) => c?.equals(expected)), slot).toBe(true);
+    }
+    // Las ranuras fijas no cambian.
+    expect(colorOf(set.materials.tire, "color")?.equals(new Color(finish.fixedSlotColors.tire))).toBe(true);
+
+    // Volver a los colores por defecto deja los materiales como recién creados.
+    set.setColors(resolveSlotColors(finish));
+    expect(snapshot()).toEqual(initial);
+    for (const spy of disposeSpies) expect(spy).not.toHaveBeenCalled();
+    set.dispose();
   });
 
   it("libera materiales y texturas del juego de materiales", () => {
@@ -384,6 +421,42 @@ describe("efectos de los acabados", () => {
     const edges = getFinish("neon").effects.edgeLines;
     expect(edges?.thresholdAngle).toBe(30);
     expect(Object.keys(edges?.colors ?? {}).sort()).toEqual(["accent", "glass", "primary", "secondary", "tire"]);
+  });
+
+  it("en el neón el acento tiñe las aristas cian y las luces las magenta; por defecto son las de la referencia", () => {
+    const neon = getFinish("neon");
+    const lines = neon.effects.edgeLines?.colors ?? {};
+    expect(lines.primary?.zone).toBe("accent");
+    expect(lines.glass?.zone).toBe("accent");
+    expect(lines.accent?.zone).toBe("lights");
+    expect(lines.secondary?.zone).toBeUndefined();
+    // Con los colores por defecto, las aristas y la chapa quedan como en la referencia.
+    expect(neon.defaultColors.accent.toLowerCase()).toBe(lines.primary?.color);
+    expect(neon.defaultColors.lights.toLowerCase()).toBe(lines.accent?.color);
+    expect(resolveSlotColors(neon).accent).toBe(neon.defaultColors.body);
+  });
+
+  it("en el industrial el acento tiñe las rayas de peligro: textura clara y oscura multiplicada por el color", () => {
+    const industrial = getFinish("industrial");
+    const { materials, setColors, dispose } = createSlotMaterials(industrial);
+    const accent = materials.accent as MeshStandardMaterial;
+    expect(accent.map).toBeInstanceOf(Texture);
+    // Por defecto, el amarillo de las rayas de la referencia.
+    expect(accent.color.equals(new Color("#f2b705"))).toBe(true);
+    setColors(resolveSlotColors(industrial, CUSTOM_ZONES));
+    expect(accent.color.equals(new Color(CUSTOM_ZONES.accent))).toBe(true);
+    dispose();
+  });
+
+  it("en el infernal el acento tiñe el brillo de la lava sobre su base oscura fija", () => {
+    const infernal = getFinish("infernal");
+    const { materials, setColors, dispose } = createSlotMaterials(infernal);
+    const lava = materials.accent as MeshStandardMaterial;
+    const base = lava.color.getHex();
+    setColors(resolveSlotColors(infernal, CUSTOM_ZONES));
+    expect(lava.emissive.equals(new Color(CUSTOM_ZONES.accent))).toBe(true);
+    expect(lava.color.getHex()).toBe(base);
+    dispose();
   });
 
   it("los rótulos del cómic y las capas HTML son los de la referencia", () => {

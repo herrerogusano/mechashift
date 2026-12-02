@@ -29,8 +29,8 @@ import { expoInOut } from "@/lib/easing";
 import { QUALITY_SETTINGS } from "@/lib/scene/quality";
 import { isMoving } from "@/lib/transform/state";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DARK_PANEL, DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, FLOOR_ROTATION_X } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, FLOOR_ROTATION_X } from "./shared";
 import type { Finish, FinishEnvironment, FinishRenderContext, RenderPipeline } from "./types";
 
 const BACKGROUND = "#03050c";
@@ -148,17 +148,29 @@ function createNeonPipeline({ renderer, scene, camera, quality }: FinishRenderCo
 export const NEON: Finish = {
   id: "neon",
   name: "Neón sci-fi",
-  defaultColors: { body: "#0B0E16", details: "#07080C", accent: "#0B0E16", lights: "#FF3DF2" },
-  fixedSlotColors: { glow: "#e8fbff", tire: "#050507", glass: "#0a1830" },
+  shortName: "Neón",
+  // Acento: color de las aristas de luz principales (#19f0ff en la referencia). Las piezas de
+  // acento son chapa negra como la carrocería (en la referencia, mismo color que ella).
+  defaultColors: { body: "#0B0E16", details: "#07080C", accent: "#19F0FF", lights: "#FF3DF2" },
+  fixedSlotColors: { tire: "#050507", glass: "#0a1830" },
+  slotZones: { accent: "body" },
+  zoneEffects: {
+    body: "Color de la chapa (carrocería y piezas de acento).",
+    details: "Color de la chapa de los detalles.",
+    accent: "Aristas de luz de la carrocería y los cristales.",
+    lights: "Faros, pilotos, ojos y aristas de luz de las piezas de acento.",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, () => (slot, color) => {
       if (slot === "glow" || slot === "eyes") {
-        return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 6 : 3 });
+        return tintGlow(new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 6 : 3 }));
       }
       if (slot === "glass") {
-        return new MeshStandardMaterial({ color, emissive: "#0a3a66", emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.5 });
+        return tintBase(
+          new MeshStandardMaterial({ color, emissive: "#0a3a66", emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.5 }),
+        );
       }
-      return new MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.85 });
+      return tintBase(new MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.85 }));
     });
   },
   geometry: { bevel: 0.1, bevelSegments: 1, rounded: false, cylinderSegments: 24 },
@@ -188,12 +200,14 @@ export const NEON: Finish = {
     edgeLines: {
       thresholdAngle: 30,
       opacity: 0.95,
+      // Las aristas cian siguen a la zona Acento y las magenta a la zona Luces; las azules
+      // de detalles y neumáticos son fijas (la zona Detalles ya tiñe su chapa).
       colors: {
-        primary: { color: "#19f0ff", boost: 2.4 },
+        primary: { color: "#19f0ff", boost: 2.4, zone: "accent" },
         secondary: { color: "#3b4cff", boost: 1.2 },
-        accent: { color: "#ff3df2", boost: 2.4 },
+        accent: { color: "#ff3df2", boost: 2.4, zone: "lights" },
         tire: { color: "#3b4cff", boost: 1.2 },
-        glass: { color: "#19f0ff", boost: 2.4 },
+        glass: { color: "#19f0ff", boost: 2.4, zone: "accent" },
       },
     },
     createPipeline: createNeonPipeline,
@@ -206,5 +220,5 @@ export const NEON: Finish = {
   },
   // Neón: sin piezas extra (ya se distingue por las aristas de luz), como la referencia.
   kits: { car: [] },
-  ui: { accent: "#19f0ff", accentForeground: "#02060c", foreground: "#ffffff", panel: DARK_PANEL },
+  ui: { accent: "#19F0FF", swatch: "#FF3DF2" },
 };

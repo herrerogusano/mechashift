@@ -9,7 +9,16 @@ import { JUGUETE } from "./juguete";
 import { LOW_POLY_PLANO } from "./low-poly-plano";
 import { METALICO_PULIDO } from "./metalico-pulido";
 import { NEON } from "./neon";
-import { FINISH_IDS, type ColorZone, type Finish, type FinishId, type MaterialSet, type SlotColors, type ZoneColors } from "./types";
+import {
+  FINISH_IDS,
+  type ColorZone,
+  type Finish,
+  type FinishId,
+  type MaterialSet,
+  type SlotColors,
+  type ZoneColors,
+  type ZoneSlot,
+} from "./types";
 
 export const FINISHES: Readonly<Record<FinishId, Finish>> = {
   "low-poly-plano": LOW_POLY_PLANO,
@@ -43,25 +52,34 @@ export function nextFinishId(id: FinishId): FinishId {
 }
 
 /**
- * Ranura del rig que pinta cada zona de color del usuario. La zona «luces u
- * ojos» pinta los ojos; los faros (`glow`), neumáticos y cristales los fija el
- * acabado (la tarea 3 hará que esa zona tiña también los faros).
+ * Zona del usuario que tiñe cada ranura, salvo que el acabado diga otra cosa
+ * (`Finish.slotZones`). La zona Luces tiñe los ojos del robot y los faros y
+ * pilotos del vehículo (decisión del responsable del proyecto); neumáticos y
+ * cristales los fija el acabado.
  */
-export const ZONE_SLOTS: Readonly<Record<ColorZone, "primary" | "secondary" | "accent" | "eyes">> = {
-  body: "primary",
-  details: "secondary",
+export const DEFAULT_SLOT_ZONES: Readonly<Record<ZoneSlot, ColorZone>> = {
+  primary: "body",
+  secondary: "details",
   accent: "accent",
-  lights: "eyes",
+  glow: "lights",
+  eyes: "lights",
 };
+
+/** Zona que tiñe cada ranura en un acabado. */
+export function slotZones(finish: Finish): Readonly<Record<ZoneSlot, ColorZone>> {
+  return { ...DEFAULT_SLOT_ZONES, ...finish.slotZones };
+}
 
 /** Color de cada ranura para un acabado y unas zonas de color. */
 export function resolveSlotColors(finish: Finish, zones: ZoneColors = finish.defaultColors): SlotColors {
+  const map = slotZones(finish);
   return {
     ...finish.fixedSlotColors,
-    primary: zones.body,
-    secondary: zones.details,
-    accent: zones.accent,
-    eyes: zones.lights,
+    primary: zones[map.primary],
+    secondary: zones[map.secondary],
+    accent: zones[map.accent],
+    glow: zones[map.glow],
+    eyes: zones[map.eyes],
   };
 }
 
@@ -71,4 +89,4 @@ export function createSlotMaterials(finish: Finish, zones: ZoneColors = finish.d
 }
 
 export { FINISH_IDS } from "./types";
-export type { ColorZone, Finish, FinishId, MaterialSet, SlotColors, ZoneColors } from "./types";
+export type { ColorZone, Finish, FinishId, MaterialSet, SlotColors, ZoneColors, ZoneSlot } from "./types";

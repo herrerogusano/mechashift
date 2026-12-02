@@ -2,13 +2,47 @@
 
 Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o caza), le aplicas un acabado y unos colores y lo transformas en un robot en 3D con una animación cinematográfica. Con sesión iniciada puedes guardar tus combinaciones en un hangar personal.
 
-> Versión en desarrollo: de momento la página principal muestra el coche y su transformación en robot (botón «Transformar» o barra espaciadora) con siete acabados a elegir. El README completo llegará con el despliegue.
+> Versión en desarrollo: de momento la página principal muestra el coche y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría y sonido. El hangar, la moto, el camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
+
+## Pantalla principal
+
+Estudio 3D a pantalla completa con paneles de cristal neutro (maqueta `docs/design/web/05-hibrido-estudio-hud.html`). El color de acento de la interfaz sigue al acabado activo.
+
+| Control | Atajo | Qué hace |
+|---|---|---|
+| Vehículo (Coche, Moto, Camión, Caza) | **1**–**4** | Elige el vehículo. De momento solo el coche: los demás aparecen desactivados («Próximamente») hasta que se registre su rig en `src/lib/vehicles.ts`. |
+| Acabado (siete opciones) | **A** (siguiente) | Cambia el acabado en vivo, como vehículo o como robot. Bloqueado mientras las piezas se mueven. Las flechas recorren las opciones. |
+| Colores (Carrocería, Detalles, Acento, Luces) | — | Abre el editor: selector de color y campo hexadecimal por zona (6 dígitos, mayúsculas o minúsculas, con o sin `#`; uno inválido no se aplica y muestra un error) y ocho paletas rápidas (Atardecer, Medianoche, Bosque, Polar, Lava, Pista, Arena y Ciber). Los cambios se ven en vivo, también durante la transformación. Al cambiar de acabado se vuelve a sus colores por defecto. |
+| Transformar / Volver | barra espaciadora | Transforma en robot o vuelve a vehículo. |
+| Sonido | **M** | Sonido sintetizado con Web Audio (sin archivos de audio): servos y encaje al ritmo de la transformación, aterrizaje al volver y un aviso al cambiar de acabado. Desactivado al cargar; el `AudioContext` se crea al activarlo. |
+
+Los atajos no actúan mientras el foco está en un campo de texto o en un selector de color. La **G** queda reservada para el hangar. La telemetría muestra el estado (Vehículo, Transformando, Robot, Volviendo; anunciado a los lectores de pantalla), las transformaciones completas de la sesión y el acabado.
+
+El contenedor de la escena expone para las pruebas `data-transform-state`, `data-vehicle`, `data-finish`, `data-colors` (los cuatro hexadecimales `#RRGGBB` separados por comas, en el orden de las zonas) y `data-sound` (`on` u `off`), y la variable CSS `--accent`.
+
+Fuentes de la maqueta (Space Grotesk, Inter y JetBrains Mono) servidas por la propia aplicación desde los paquetes de Fontsource con `next/font/local`: ni el build ni la página dependen de red.
+
+### Qué tiñe cada zona en cada acabado
+
+La zona **Luces** tiñe siempre los ojos del robot (y su luz) y los faros y pilotos del vehículo. Neumáticos y cristales llevan el color fijo del acabado.
+
+| Acabado | Carrocería | Detalles | Acento | Luces |
+|---|---|---|---|---|
+| Low-poly plano | Color mate de la carrocería | Color mate de los detalles | Color mate del acento (llantas, aletas, cresta) | Faros, pilotos y ojos |
+| Metálico pulido | Pintura metalizada con laca | Metal de los detalles | Molduras cromadas, radios y retrovisores | Faros, pilotos y ojos |
+| Cel-shading de cómic | Tinta plana con sus tres tonos | Tinta plana de los detalles | Tinta plana del acento | Faros, pilotos y ojos |
+| Neón sci-fi | Chapa de la carrocería y de las piezas de acento | Chapa de los detalles | Aristas de luz de la carrocería y los cristales (cian por defecto) | Faros, pilotos, ojos y aristas de luz de las piezas de acento (magenta por defecto) |
+| Juguete de plástico | Plástico de la carrocería | Plástico de los detalles | Plástico del acento (pivotes, tornillos, llantas) | Faros, pilotos y ojos |
+| Mecha industrial | Chapa desgastada | Metal de las placas de blindaje y detalles | Franjas claras de las rayas de peligro (amarillo por defecto) | Faros, barra de focos, pilotos y ojos |
+| Infernal | Roca (las grietas incandescentes se mantienen) | Metal oscuro de los detalles | Brillo de la lava (cuernos, púas, llantas) sobre su base oscura | Faros, pilotos y ojos |
+
+Los colores se cambian sobre los materiales existentes (`MaterialSet.setColors`), sin crearlos de nuevo.
 
 ## Acabados
 
 Siete acabados: low-poly plano, metálico pulido, cel-shading de cómic, neón sci-fi, juguete de plástico, mecha industrial e infernal. Cada uno define materiales, luces, entorno, efectos, piezas decorativas y curva de frenado (`src/lib/finishes/`).
 
-- El selector «Acabado» (provisional hasta la interfaz definitiva) y la tecla **A** cambian de acabado en vivo, como vehículo o como robot. Mientras las piezas se mueven, el selector se bloquea y la tecla A no hace nada.
+- El selector «Acabado» y la tecla **A** cambian de acabado en vivo, como vehículo o como robot. Mientras las piezas se mueven, las opciones se desactivan y la tecla A no hace nada.
 - `?finish=<id>` fija el acabado inicial (`low-poly-plano`, `metalico-pulido`, `comic`, `neon`, `juguete`, `industrial` o `infernal`). Un id desconocido cae en low-poly plano.
 - En pantallas táctiles o muy pequeñas la calidad baja: resplandor a media resolución, la mitad de partículas, sombras de 1024 px y un contorno de tinta del cómic más fino (0,003 en lugar de 0,0045) que solo se dibuja en la malla principal de cada pieza, sin los detalles decorativos ni la peana.
 - La transformación dura siempre lo mismo en tiempo real (unos 3,6 s de ida y 1,8 s de vuelta), aunque el dispositivo dibuje pocos fotogramas por segundo: si hace falta, salta fotogramas en lugar de estirarse. Para ello se desactiva el suavizado de retrasos de GSAP (`gsap.ticker.lagSmoothing(0)`).
@@ -40,4 +74,4 @@ Desarrollo local: `npm run dev` y abre `http://localhost:3000`.
 | `npm run lint` | ESLint sobre todo el proyecto, sin avisos permitidos (`--max-warnings=0`). |
 | `npm test` | Pruebas unitarias con Vitest (una sola ejecución). |
 | `npm run build` | Build de producción con `next build`. |
-| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados se prueban en escritorio y tres de ellos en móvil. En el CI la suite se reparte en seis fragmentos (`--shard`) que se ejecutan en paralelo. |
+| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. En el CI la suite se reparte en seis fragmentos (`--shard`) que se ejecutan en paralelo. |

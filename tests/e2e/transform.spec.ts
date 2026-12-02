@@ -1,6 +1,12 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { captureCanvas, readWebGLInfo, waitForAnimationFrames } from "./utils/canvas";
+import {
+  armAnimationCaptures,
+  captureCanvas,
+  readAnimationCaptures,
+  readWebGLInfo,
+  waitForAnimationFrames,
+} from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { diffRatio, nonUniformRatio } from "./utils/pixels";
 import {
@@ -42,7 +48,12 @@ const MIN_STATE_DIFF_RATIO = 0.05;
 /** Proporción mínima de cambio entre dos capturas durante la animación. */
 const MIN_ANIMATION_DIFF_RATIO = 0.01;
 /** Fotogramas entre las dos capturas tomadas durante la transformación. */
-const FRAMES_BETWEEN_ANIMATION_CAPTURES = 4;
+const FRAMES_BETWEEN_ANIMATION_CAPTURES = 2;
+/**
+ * Separación mínima en tiempo real entre esas dos capturas (un 14 % de la ida),
+ * para que el cambio no dependa de cuántos fotogramas suelte el navegador.
+ */
+const MIN_ANIMATION_CAPTURE_SEPARATION_MS = 500;
 /** Fotogramas que se dejan pasar tras fijar el deslizador antes de capturar. */
 const FRAMES_AFTER_SEEK = 3;
 
@@ -115,14 +126,19 @@ test.describe("transformación del coche", () => {
     note("vehículo: nonUniformRatio", nonUniformRatio(vehicle));
     expect(nonUniformRatio(vehicle)).toBeGreaterThan(MIN_NON_UNIFORM_RATIO);
 
+    // Las dos capturas se preparan dentro de la página (`createImageBitmap`, sin bloquear el
+    // hilo principal) y se toman en cuanto empieza la ida: leer el lienzo de forma síncrona
+    // desde Node podía tardar más que lo que quedaba de la ida (3,6 s en tiempo real).
+    await armAnimationCaptures(scene, FRAMES_BETWEEN_ANIMATION_CAPTURES, MIN_ANIMATION_CAPTURE_SEPARATION_MS);
     await page.getByRole("button", { name: "Transformar" }).click();
-    await expect(scene).toHaveAttribute("data-transform-state", "transforming");
-    const during1 = await captureCanvas(scene);
-    await waitForAnimationFrames(page, FRAMES_BETWEEN_ANIMATION_CAPTURES);
-    const during2 = await captureCanvas(scene);
-    await expect(scene).toHaveAttribute("data-transform-state", "transforming");
-    note("durante la transformación: diffRatio", diffRatio(during1, during2));
-    expect(diffRatio(during1, during2)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
+    const during = await readAnimationCaptures(page, STATE_TIMEOUT);
+    testInfo.annotations.push({
+      type: "capturas durante la ida (inicio y fin de cada una, ms desde el comienzo)",
+      description: during.timesMs.map((t) => t.toFixed(0)).join(" / "),
+    });
+    expect(during.states).toEqual(["transforming", "transforming"]);
+    note("durante la transformación: diffRatio", diffRatio(during.first, during.second));
+    expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
 
     await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
     const robot = await captureWhenSettled(page, scene);

@@ -21,8 +21,8 @@ import { HALF_PI } from "@/lib/math";
 import { cylinder } from "@/lib/rigs/builders";
 import type { PartShape } from "@/lib/rigs/types";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, FLOOR_ROTATION_X, LIGHT_PANEL } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_EYE_LIGHT, DEFAULT_SPARK_SPEED, DEFAULT_SWEEP, FLOOR_ROTATION_X } from "./shared";
 import type { Finish, FinishEnvironment } from "./types";
 
 const H = HALF_PI;
@@ -114,24 +114,35 @@ export const TOY_WHEEL_LIFT = 0.1;
 export const JUGUETE: Finish = {
   id: "juguete",
   name: "Juguete de plástico",
+  shortName: "Juguete",
   defaultColors: { body: "#FF4757", details: "#2F6FED", accent: "#FFC312", lights: "#2EE6A6" },
-  fixedSlotColors: { glow: "#fffbe0", tire: "#2a2d34", glass: "#9fd8ff" },
+  fixedSlotColors: { tire: "#2a2d34", glass: "#9fd8ff" },
+  zoneEffects: {
+    body: "Color del plástico brillante de la carrocería.",
+    details: "Color del plástico de los detalles.",
+    accent: "Color del plástico del acento (pivotes, tornillos, llantas).",
+    lights: "Faros, pilotos y ojos (con su brillo).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, () => (slot, color) => {
       if (slot === "glow" || slot === "eyes") {
-        return new MeshPhysicalMaterial({
-          color,
-          emissive: color,
-          emissiveIntensity: slot === "eyes" ? 1.6 : 0.6,
-          roughness: 0.25,
-          clearcoat: 1,
-        });
+        return tintGlow(
+          new MeshPhysicalMaterial({
+            color,
+            emissive: color,
+            emissiveIntensity: slot === "eyes" ? 1.6 : 0.6,
+            roughness: 0.25,
+            clearcoat: 1,
+          }),
+        );
       }
       if (slot === "glass") {
-        return new MeshPhysicalMaterial({ color, roughness: 0.08, clearcoat: 1, transmission: 0, metalness: 0 });
+        return tintBase(new MeshPhysicalMaterial({ color, roughness: 0.08, clearcoat: 1, transmission: 0, metalness: 0 }));
       }
-      if (slot === "tire") return new MeshPhysicalMaterial({ color, roughness: 0.6 });
-      return new MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.18, sheen: 0.2 });
+      if (slot === "tire") return tintBase(new MeshPhysicalMaterial({ color, roughness: 0.6 }));
+      return tintBase(
+        new MeshPhysicalMaterial({ color, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.18, sheen: 0.2 }),
+      );
     });
   },
   geometry: { bevel: 0, bevelSegments: 1, rounded: true, cylinderSegments: 32 },
@@ -178,5 +189,5 @@ export const JUGUETE: Finish = {
       { partId: "sillR", shapes: screws(0.11, [-0.3, 0.3]) },
     ],
   },
-  ui: { accent: "#ff4757", accentForeground: "#ffffff", foreground: "#1d2b53", panel: LIGHT_PANEL },
+  ui: { accent: "#FF4757", swatch: "#2F6FED" },
 };

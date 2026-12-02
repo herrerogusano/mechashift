@@ -37,8 +37,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Medido en Linux con 4 CPU: la suite completa tarda unos 23 min en serie; con
-        # 6 fragmentos el más largo ronda los 7 min, más la instalación y el build.
+        # Medido en Linux con 4 CPU: la suite completa tarda unos 35 min en serie; con
+        # 6 fragmentos el más largo ronda los 11 min (estimado), más la instalación y el build.
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7

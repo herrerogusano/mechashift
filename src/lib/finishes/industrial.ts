@@ -31,8 +31,8 @@ import type { PartShape } from "@/lib/rigs/types";
 import { scaledCount } from "@/lib/scene/quality";
 import { isMoving } from "@/lib/transform/state";
 
-import { buildMaterialSet, ResourceTracker } from "./resources";
-import { DARK_PANEL, DEFAULT_EYE_LIGHT, FLOOR_ROTATION_X } from "./shared";
+import { buildMaterialSet, ResourceTracker, tintBase, tintGlow } from "./resources";
+import { DEFAULT_EYE_LIGHT, FLOOR_ROTATION_X } from "./shared";
 import { concreteTexturePixels, createPixelTexture, plateTexturePixels } from "./textures";
 import type { EnvironmentContext, Finish, FinishEnvironment } from "./types";
 
@@ -164,8 +164,17 @@ const PISTON: PartShape[] = [
 export const INDUSTRIAL: Finish = {
   id: "industrial",
   name: "Mecha industrial",
-  defaultColors: { body: "#C8781E", details: "#3B3E42", accent: "#D9D4C7", lights: "#FF5A1F" },
-  fixedSlotColors: { glow: "#ffd28a", tire: "#1b1b1c", glass: "#1d2a2e" },
+  shortName: "Industrial",
+  // Acento: color de las rayas de peligro (#f2b705, el amarillo de la textura de la referencia,
+  // que no teñía el acento: su `#d9d4c7` no llegaba a verse).
+  defaultColors: { body: "#C8781E", details: "#3B3E42", accent: "#F2B705", lights: "#FF5A1F" },
+  fixedSlotColors: { tire: "#1b1b1c", glass: "#1d2a2e" },
+  zoneEffects: {
+    body: "Color de la chapa desgastada de la carrocería.",
+    details: "Color del metal desgastado de las placas de blindaje y los detalles.",
+    accent: "Color de las rayas de peligro (las franjas oscuras se mantienen).",
+    lights: "Faros, barra de focos, pilotos y ojos (con su brillo).",
+  },
   createMaterials(colors) {
     return buildMaterialSet(colors, (resources) => {
       const textureOptions = { repeat: PLATE_REPEAT, anisotropy: PLATE_ANISOTROPY } as const;
@@ -175,20 +184,20 @@ export const INDUSTRIAL: Finish = {
         switch (slot) {
           case "glow":
           case "eyes":
-            return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 4 : 1.6 });
+            return tintGlow(new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: slot === "eyes" ? 4 : 1.6 }));
           case "accent": {
-            // Rayas de peligro: la textura lleva su propio color (la referencia no tiñe el acento).
+            // Rayas de peligro: franjas claras de la textura teñidas con el acento sobre franjas oscuras.
             const hazard = resources.track(createPixelTexture(plateTexturePixels("hazard"), textureOptions));
-            return new MeshStandardMaterial({ map: hazard, roughness: 0.7, metalness: 0.3 });
+            return tintBase(new MeshStandardMaterial({ color, map: hazard, roughness: 0.7, metalness: 0.3 }));
           }
           case "secondary":
-            return new MeshStandardMaterial({ color, map: grime, roughness: 0.55, metalness: 0.85 });
+            return tintBase(new MeshStandardMaterial({ color, map: grime, roughness: 0.55, metalness: 0.85 }));
           case "glass":
-            return new MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.6 });
+            return tintBase(new MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.6 }));
           case "tire":
-            return new MeshStandardMaterial({ color, roughness: 0.95 });
+            return tintBase(new MeshStandardMaterial({ color, roughness: 0.95 }));
           case "primary":
-            return new MeshStandardMaterial({ color, map: grime, roughness: 0.62, metalness: 0.45 });
+            return tintBase(new MeshStandardMaterial({ color, map: grime, roughness: 0.62, metalness: 0.45 }));
         }
       };
     });
@@ -281,5 +290,5 @@ export const INDUSTRIAL: Finish = {
       },
     ],
   },
-  ui: { accent: "#f2b705", accentForeground: "#15140f", foreground: "#ece7d8", panel: DARK_PANEL },
+  ui: { accent: "#C8781E", swatch: "#3B3E42" },
 };
