@@ -22,7 +22,7 @@ Mismo modelo de datos, mismo lenguaje visual y mismos criterios de diseño que e
 2. Kits de ambos en los siete acabados.
 3. Hangar: guardar, cargar y miniatura de ambos.
 4. Encuadre de cámara (vehículo, robot y trayectoria épica) para cada uno, sin cortar el robot en escritorio ni en móvil.
-5. Capturas: cada vehículo en 0, 0,5, 0,8 y robot con los siete acabados, en escritorio, en `C:\Users\herre\AppData\Local\Temp\claude\b9bc9a1081824f00\992c0120-ee6c-4550-a261-7a2d0c5be7c4\scratchpad\shots\05b\`.
+5. Capturas: cada vehículo en 0, 0,5, 0,8 y robot con los siete acabados, en escritorio, en la carpeta temporal de la sesión, fuera del repositorio (`…/shots/05b/`).
 
 ## Criterios de aceptación
 
