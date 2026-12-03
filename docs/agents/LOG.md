@@ -17,3 +17,4 @@
 | 2026-12-03 | 05b · camión y caza | 2 | FAIL | [05b-r2](reviews/05b-r2.md) |
 | 2026-12-03 | 05b · camión y caza | 3 | PASS | [05b-r3](reviews/05b-r3.md) |
 | 2026-12-03 | 05c · pruebas rápidas | 1 | FAIL | [05c-r1](reviews/05c-r1.md) |
+| 2026-12-03 | 05c · pruebas rápidas | 2 | PASS | [05c-r2](reviews/05c-r2.md) |
