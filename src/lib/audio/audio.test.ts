@@ -22,7 +22,7 @@ import { SoundDirector, type PlayedSoundEvent } from "./director";
 import { PLAY_LEAD, SoundEngine } from "./engine";
 import { softClipCurve } from "./mixer";
 import { backwardProgress, forwardProgress, simulateCycle } from "./simulate";
-import { FINISH_TIMBRES } from "./timbre";
+import { FINISH_PALETTES } from "./timbre";
 import { SoundEventTracker } from "./tracker";
 
 const EPSILON = 1e-9;
@@ -273,7 +273,7 @@ class FakeContext {
     return Object.assign(new FakeNode(this), { pan: this.param() });
   }
   createBiquadFilter() {
-    return Object.assign(new FakeNode(this), { type: "", Q: this.param(), frequency: this.param() });
+    return Object.assign(new FakeNode(this), { type: "", Q: this.param(), frequency: this.param(), gain: this.param() });
   }
   createConvolver() {
     return Object.assign(new FakeNode(this), { buffer: null as unknown });
@@ -327,6 +327,25 @@ function fakeEngine() {
   return { engine, context: () => context, created: () => created };
 }
 
+describe("paletas sonoras por acabado", () => {
+  const palettes = FINISH_IDS.map((id) => FINISH_PALETTES[id]);
+
+  it("cada acabado tiene su propio material de golpe y su propia combinación de texturas de movimiento", () => {
+    expect(new Set(palettes.map((p) => p.hit)).size).toBe(FINISH_IDS.length);
+    const motions = palettes.map((p) => p.motion.map((layer) => layer.kind).sort().join("+"));
+    expect(new Set(motions).size).toBe(FINISH_IDS.length);
+  });
+
+  it("registro grave: ningún paso bajo por encima de 3 kHz, registro igual o más grave que el de referencia y niveles finitos", () => {
+    for (const palette of palettes) {
+      expect(palette.cutoff).toBeLessThanOrEqual(3000);
+      expect(palette.pitch).toBeLessThanOrEqual(1.05);
+      expect(palette.motion.length).toBeGreaterThan(0);
+      for (const layer of palette.motion) expect(layer.level).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("motor de sonido", () => {
   it("está desactivado por defecto y no crea el AudioContext hasta que se activa", () => {
     const { engine, created } = fakeEngine();
@@ -347,14 +366,14 @@ describe("motor de sonido", () => {
     expect(context()?.state).toBe("running");
   });
 
-  it("cada suceso de cada partitura, con cada timbre, programa nodos válidos y nunca antes de ahora", () => {
+  it("cada suceso de cada partitura, con cada paleta, programa nodos válidos y nunca antes de ahora", () => {
     const { engine, context } = fakeEngine();
     engine.setEnabled(true);
     const ctx = context();
     if (!ctx) throw new Error("sin contexto");
     ctx.currentTime = 12.5;
     for (const finish of FINISH_IDS) {
-      engine.setTimbre(FINISH_TIMBRES[finish]);
+      engine.setPalette(FINISH_PALETTES[finish]);
       for (const score of [transformScore(CAR), revertScore(CAR), reducedMotionScore(1)]) {
         const whens = engine.play(score) ?? [];
         expect(whens).toHaveLength(score.length);

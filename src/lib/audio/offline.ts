@@ -8,14 +8,14 @@
 import { MAX_STAGGERED, PLAY_LEAD, SAME_FRAME_STAGGER } from "./engine";
 import { createMixer } from "./mixer";
 import { simulateCycle, type SimulatedEvent } from "./simulate";
-import type { Timbre } from "./timbre";
+import type { SoundPalette } from "./timbre";
 import { createVoiceBuffers, playEvent } from "./voices";
 
 type Window = readonly [number, number];
 
 export interface RenderOptions {
   readonly windows: readonly Window[];
-  readonly timbre: Timbre;
+  readonly palette: SoundPalette;
   readonly sampleRate: number;
   /** Fotogramas por segundo simulados. */
   readonly fps: number;
@@ -41,7 +41,7 @@ export async function renderCycle(options: RenderOptions): Promise<RenderResult>
     dry: mixer.dry,
     reverb: mixer.reverb,
     buffers: createVoiceBuffers(context),
-    timbre: options.timbre,
+    palette: options.palette,
     sources: [],
   };
   // Como en vivo: los sucesos de un mismo fotograma, escalonados.

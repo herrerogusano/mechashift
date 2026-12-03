@@ -13,7 +13,7 @@
 
 import { createMixer, type Mixer } from "./mixer";
 import type { SoundEvent } from "./cues";
-import { DEFAULT_TIMBRE, type Timbre } from "./timbre";
+import { DEFAULT_PALETTE, type SoundPalette } from "./timbre";
 import { createVoiceBuffers, playEvent, playFinishChange, type VoiceBuffers, type VoiceTarget } from "./voices";
 
 /** Margen entre la llamada y el sonido, en segundos (lo justo para programar los nodos). */
@@ -41,7 +41,7 @@ export class SoundEngine {
   private mixer: Mixer | null = null;
   private buffers: VoiceBuffers | null = null;
   private sequence: Sequence | null = null;
-  private timbre: Timbre = DEFAULT_TIMBRE;
+  private palette: SoundPalette = DEFAULT_PALETTE;
   private enabledFlag = false;
 
   constructor(private readonly createContext: AudioContextFactory = defaultFactory) {}
@@ -75,9 +75,9 @@ export class SoundEngine {
     if (this.context && this.context.state === "running") void this.context.suspend();
   }
 
-  /** Timbre del acabado activo. */
-  setTimbre(timbre: Timbre): void {
-    this.timbre = timbre;
+  /** Paleta sonora del acabado activo. */
+  setPalette(palette: SoundPalette): void {
+    this.palette = palette;
   }
 
   /** Empieza el bus de un cambio nuevo; los sonidos del anterior siguen hasta apagarse solos. */
@@ -107,7 +107,7 @@ export class SoundEngine {
     const mixer = this.mixer;
     if (!this.enabledFlag || !context || !mixer) return;
     playFinishChange(
-      { context, dry: mixer.dry, reverb: mixer.reverb, buffers: this.voiceBuffers(context), timbre: this.timbre, sources: [] },
+      { context, dry: mixer.dry, reverb: mixer.reverb, buffers: this.voiceBuffers(context), palette: this.palette, sources: [] },
       context.currentTime + PLAY_LEAD,
     );
   }
@@ -169,6 +169,6 @@ export class SoundEngine {
       this.sequence = { dry, wet, sources: [] };
     }
     const sequence = this.sequence;
-    return { context, dry: sequence.dry, reverb: sequence.wet, buffers: this.voiceBuffers(context), timbre: this.timbre, sources: sequence.sources };
+    return { context, dry: sequence.dry, reverb: sequence.wet, buffers: this.voiceBuffers(context), palette: this.palette, sources: sequence.sources };
   }
 }

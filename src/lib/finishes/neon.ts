@@ -39,22 +39,36 @@ const SCAN_TRAVEL = 4.6;
 
 /*
  * Neón sin mareo (tarea 06b). Medido en la ida con el criterio de destello de WCAG 2.3.1
- * (`tests/e2e/neon-parpadeo.spec.ts`, 30 capturas por segundo de la página entera): con los
- * valores de la referencia, la peor de nueve zonas de la pantalla tenía 4 cambios grandes de
- * luminancia por segundo, casi todos entre 0,5 y 1,5 s, cuando la cámara épica gira deprisa:
+ * (`tests/e2e/neon-parpadeo.spec.ts`: una captura de la página entera por fotograma dibujado,
+ * con el reloj de la página detenido y avanzado por la prueba). Con los valores de la
+ * referencia: 2 cambios grandes por segundo en la pantalla completa, 4 en la peor de nueve
+ * zonas y saltos de una zona de 0,36 (escritorio) y 0,35 (móvil) entre dos fotogramas, casi
+ * todo entre 0,5 y 1,5 s, cuando la cámara épica gira deprisa:
  * - la estela (`AfterimagePass` a 0,8 por fotograma) dejaba decenas de copias de las piezas, del
  *   anillo y de los brillos del suelo;
  * - el suelo, muy pulido, reflejaba las dos luces puntuales en manchas enormes que barrían la
  *   pantalla al pasar la cámara a ras de suelo;
+ * - la chapa y los cristales, muy pulidos, daban brillos de un solo fotograma al girar las caras;
  * - la rejilla se desplazaba en otra dirección que el giro de la cámara (dos flujos a la vez) y
  *   el anillo del suelo pulsaba;
  * - el destello blanco al encajar, sobre una escena casi negra, era el mayor salto de brillo.
- * Quitar solo la estela no bastaba: sin ella, los halos del resplandor de las aristas que cruzan
- * el centro subían y bajaban más (7 cambios por segundo en la zona central, en móvil), así que
- * también baja el resplandor y el anillo de escaneo. Se conserva el carácter (aristas de luz,
- * resplandor, rejilla, anillos y una estela corta) y se calma lo que se mueve o parpadea a la vez
- * que la cámara.
+ * Quitar solo la estela no bastaba: los halos del resplandor de las aristas que cruzan el centro
+ * de la pantalla durante la cámara lenta (el pecho del robot) subían y bajaban de un fotograma a
+ * otro, sobre todo en móvil, donde el resplandor se calcula a media resolución (de 4 a 6 cambios
+ * por segundo en la zona central según el ángulo de partida de la cámara). Un resplandor más
+ * suave y más ancho (intensidad 0,4, radio 0,8) lo deja en 2 desde cualquiera de los ángulos
+ * medidos. Se conserva el carácter (aristas de luz, resplandor, rejilla, anillos y una estela
+ * corta) y se calma lo que se mueve o parpadea a la vez que la cámara.
  */
+
+/**
+ * Rugosidad de la chapa y de los cristales (referencia: 0,35 y 0,1). Muy pulidos,
+ * reflejaban las luces puntuales en brillos que aparecen y desaparecen según el
+ * ángulo de cada cara: un cristal que gira daba un destello de un solo fotograma
+ * y el pecho del robot se encendía y apagaba con la cámara lenta.
+ */
+export const PANEL_ROUGHNESS = 0.6;
+export const GLASS_ROUGHNESS = 0.45;
 
 /** Anillo de escaneo: brillo (multiplicador del color, referencia 3) y opacidad (referencia 0,9). */
 const SCAN_BOOST = 1.6;
@@ -172,13 +186,12 @@ export const NEON_FLASH = {
 } as const;
 
 /**
- * Resplandor: resolución inicial, intensidad, radio y umbral. La intensidad baja
- * de 0,72 (referencia) a 0,5: los halos de las aristas que se mueven por el
- * centro de la pantalla eran la mayor variación de brillo que quedaba (de 7 a 2
- * cambios grandes por segundo en la zona central, medido en móvil). Las aristas
+ * Resplandor: resolución inicial, intensidad, radio y umbral (referencia: 0,72 y
+ * 0,5). Más bajo y más ancho: los halos de las aristas finas parpadeaban de un
+ * fotograma a otro al cruzar el centro de la pantalla (ver arriba). Las aristas
  * siguen brillando con su halo.
  */
-export const BLOOM = { resolution: 256, strength: 0.5, radius: 0.5, threshold: 0.2 } as const;
+export const BLOOM = { resolution: 256, strength: 0.4, radius: 0.8, threshold: 0.2 } as const;
 
 function createNeonPipeline({ renderer, scene, camera, quality }: FinishRenderContext): RenderPipeline {
   const composer = new EffectComposer(renderer);
@@ -237,10 +250,10 @@ export const NEON: Finish = {
       }
       if (slot === "glass") {
         return tintBase(
-          new MeshStandardMaterial({ color, emissive: "#0a3a66", emissiveIntensity: 0.6, roughness: 0.1, metalness: 0.5 }),
+          new MeshStandardMaterial({ color, emissive: "#0a3a66", emissiveIntensity: 0.6, roughness: GLASS_ROUGHNESS, metalness: 0.5 }),
         );
       }
-      return tintBase(new MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.85 }));
+      return tintBase(new MeshStandardMaterial({ color, roughness: PANEL_ROUGHNESS, metalness: 0.85 }));
     });
   },
   geometry: { bevel: 0.1, bevelSegments: 1, rounded: false, cylinderSegments: 24 },

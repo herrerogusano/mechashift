@@ -1,54 +1,163 @@
 /**
- * Variación ligera del sonido por acabado: el mismo diseño sonoro con otro
- * timbre (más metálico en el metálico, de plástico en el juguete, más grave y
- * sucio en el industrial y el infernal). Son datos; las voces los leen.
+ * Paletas sonoras por acabado: cada acabado tiene su propio material de golpe,
+ * sus texturas de movimiento, su sala (reverberación) y su registro, para que
+ * se distingan con los ojos cerrados. Son datos; las voces (`voices.ts`) los
+ * interpretan con las mismas piezas de síntesis.
+ *
+ * Todo el diseño va en registro grave y medio (60–400 Hz de cuerpo y armónicos
+ * medios hasta 1–2 kHz para que se oiga en el altavoz de un teléfono), con poca
+ * energía por encima de 2–3 kHz.
  */
 
 import type { FinishId } from "@/lib/finishes/types";
 
-export interface Timbre {
-  /** Multiplicador del tono de todas las voces. */
+/**
+ * Material del golpe de encaje (y del impacto final, a mayor escala):
+ * - `wood`: madera o resina, seco y corto;
+ * - `steel`: acero pesado, parciales de placa graves que resuenan;
+ * - `cartoon`: golpe seco con mucha pegada y caída de tono rápida;
+ * - `synth`: golpe sintético (seno con caída de tono y filtro resonante que se cierra);
+ * - `plastic`: plástico hueco, «clac» de banda estrecha;
+ * - `iron`: martillo sobre hierro, grave y sucio;
+ * - `rock`: retumbo de roca, sin resonancia metálica.
+ */
+export type HitMaterial = "wood" | "steel" | "cartoon" | "synth" | "plastic" | "iron" | "rock";
+
+/**
+ * Capas del movimiento de las piezas (sustituyen al servo agudo):
+ * - `hydraulic`: pistón, diente de sierra grave con ruido grave que suben poco de tono;
+ * - `motor`: zumbido de motor grande con armónicos graves;
+ * - `scrape`: roce metálico grave (ruido de banda estrecha que se mueve despacio);
+ * - `air`: barrido de aire en graves y medios (ruido con paso bajo);
+ * - `gears`: engranaje lento (chasquidos graves espaciados);
+ * - `ratchet`: trinquete de cuerda de juguete (clacs huecos que aceleran);
+ * - `synth`: barrido de sintetizador analógico (sierra con filtro resonante) y pulso grave;
+ * - `pneumatic`: silbido neumático grave;
+ * - `chain`: cadena (traqueteo metálico irregular);
+ * - `fire`: rugido de fuego y crepitar.
+ */
+export type MotionLayerKind =
+  | "hydraulic"
+  | "motor"
+  | "scrape"
+  | "air"
+  | "gears"
+  | "ratchet"
+  | "synth"
+  | "pneumatic"
+  | "chain"
+  | "fire";
+
+export interface MotionLayer {
+  readonly kind: MotionLayerKind;
+  /** Nivel de la capa (pico antes de la mezcla). */
+  readonly level: number;
+}
+
+export interface SoundPalette {
+  /** Multiplicador del registro de todas las voces (menor, más grave). */
   readonly pitch: number;
-  /**
-   * Parciales del golpe metálico (razones sobre la fundamental). Inarmónicos
-   * suenan a chapa; casi armónicos, a sintetizador; juntos y graves, a plástico.
-   */
-  readonly partials: readonly number[];
-  /** Caída de los parciales del golpe, en segundos (cuánto resuena la chapa). */
-  readonly ring: number;
-  /** Multiplicador del brillo (frecuencias de corte de filtros). */
-  readonly brightness: number;
-  /** Saturación del golpe final (0 limpio, 1 muy sucio). */
+  readonly hit: HitMaterial;
+  /** Texturas mientras se mueven las piezas. */
+  readonly motion: readonly MotionLayer[];
+  /** Envío a la reverberación (sala): poco en low-poly, mucho en metálico, industrial e infernal. */
+  readonly room: number;
+  /** Frecuencia de corte del paso bajo general de la paleta, en Hz (el brillo que se permite). */
+  readonly cutoff: number;
+  /** Saturación de los golpes grandes (0 limpio, 1 muy sucio). */
   readonly drive: number;
-  /** Multiplicador del sub-grave del impacto. */
+  /** Multiplicador del sub-grave del arranque, la subida y el impacto. */
   readonly sub: number;
 }
 
-export const DEFAULT_TIMBRE: Timbre = {
-  pitch: 1,
-  partials: [1, 2.32, 4.25, 6.63, 9.38],
-  ring: 0.38,
-  brightness: 1,
-  drive: 0.25,
-  sub: 1,
+export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
+  // Limpio y suave: madera o resina, aire y un pistón discreto, poco eco.
+  "low-poly-plano": {
+    pitch: 1,
+    hit: "wood",
+    motion: [
+      { kind: "air", level: 0.16 },
+      { kind: "hydraulic", level: 0.08 },
+    ],
+    room: 0.08,
+    cutoff: 2200,
+    drive: 0.1,
+    sub: 0.8,
+  },
+  // Acero pesado: resonancias de placa graves, motor grande, roce metálico y engranaje lento.
+  "metalico-pulido": {
+    pitch: 0.85,
+    hit: "steel",
+    motion: [
+      { kind: "motor", level: 0.14 },
+      { kind: "scrape", level: 0.1 },
+      { kind: "gears", level: 0.12 },
+    ],
+    room: 0.42,
+    cutoff: 2600,
+    drive: 0.2,
+    sub: 1,
+  },
+  // Dibujos animados sin bromas: golpes secos con pegada y barridos de aire rápidos.
+  comic: {
+    pitch: 1.05,
+    hit: "cartoon",
+    motion: [{ kind: "air", level: 0.22 }],
+    room: 0.1,
+    cutoff: 2400,
+    drive: 0.45,
+    sub: 1,
+  },
+  // Sintético: barridos de filtro analógico, pulsos graves y un brillo digital controlado.
+  neon: {
+    pitch: 0.9,
+    hit: "synth",
+    motion: [{ kind: "synth", level: 0.16 }],
+    room: 0.3,
+    cutoff: 2800,
+    drive: 0.25,
+    sub: 1.1,
+  },
+  // Plástico hueco y trinquete de cuerda, en registro medio, no agudo.
+  juguete: {
+    pitch: 1,
+    hit: "plastic",
+    motion: [
+      { kind: "ratchet", level: 0.4 },
+    ],
+    room: 0.12,
+    cutoff: 2000,
+    drive: 0.05,
+    sub: 0.6,
+  },
+  // Hidráulica pesada, silbido neumático grave, cadenas y martillo.
+  industrial: {
+    pitch: 0.8,
+    hit: "iron",
+    motion: [
+      { kind: "hydraulic", level: 0.16 },
+      { kind: "pneumatic", level: 0.08 },
+      { kind: "chain", level: 0.12 },
+    ],
+    room: 0.38,
+    cutoff: 2200,
+    drive: 0.5,
+    sub: 1.15,
+  },
+  // Retumbo muy grave, rugido de fuego y crepitar.
+  infernal: {
+    pitch: 0.7,
+    hit: "rock",
+    motion: [{ kind: "fire", level: 0.2 }],
+    room: 0.45,
+    cutoff: 1800,
+    drive: 0.6,
+    sub: 1.4,
+  },
 };
 
-export const FINISH_TIMBRES: Readonly<Record<FinishId, Timbre>> = {
-  "low-poly-plano": DEFAULT_TIMBRE,
-  // Chapa pulida que resuena: parciales de placa, caída larga y más brillo.
-  "metalico-pulido": { pitch: 1.08, partials: [1, 2.76, 5.4, 8.93, 13.34], ring: 0.8, brightness: 1.35, drive: 0.12, sub: 1 },
-  // Cómic: golpes cortos y con pegada.
-  comic: { pitch: 1.12, partials: [1, 2, 3.01, 4.2], ring: 0.24, brightness: 1.1, drive: 0.35, sub: 1 },
-  // Neón: parciales casi armónicos (sintético) y brillo alto.
-  neon: { pitch: 1.04, partials: [1, 1.5, 2, 3, 4.01], ring: 0.5, brightness: 1.3, drive: 0.15, sub: 0.95 },
-  // Juguete: plástico hueco, agudo y muy amortiguado.
-  juguete: { pitch: 1.35, partials: [1, 1.59, 2.14, 2.65], ring: 0.11, brightness: 0.75, drive: 0.05, sub: 0.6 },
-  // Mecha industrial: hierro pesado, grave y algo sucio.
-  industrial: { pitch: 0.8, partials: [1, 2.32, 4.25, 6.63, 9.1], ring: 0.55, brightness: 0.85, drive: 0.45, sub: 1.2 },
-  // Infernal: oscuro, con más sub-grave y saturación.
-  infernal: { pitch: 0.72, partials: [1, 2.1, 3.9, 6.3], ring: 0.6, brightness: 0.72, drive: 0.6, sub: 1.35 },
-};
+export const DEFAULT_PALETTE: SoundPalette = FINISH_PALETTES["low-poly-plano"];
 
-export function timbreFor(id: FinishId): Timbre {
-  return FINISH_TIMBRES[id];
+export function paletteFor(id: FinishId): SoundPalette {
+  return FINISH_PALETTES[id];
 }

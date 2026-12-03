@@ -16,7 +16,7 @@ import {
 
 import { SoundDirector, type PlayedSoundEvent } from "@/lib/audio/director";
 import { SoundEngine } from "@/lib/audio/engine";
-import { timbreFor } from "@/lib/audio/timbre";
+import { paletteFor } from "@/lib/audio/timbre";
 import { getFinish, nextFinishId, parseFinishId, type FinishId } from "@/lib/finishes";
 import type { ColorZone, ZoneColors } from "@/lib/finishes/types";
 import type { AuthMode, Credentials } from "@/lib/garage/auth";
@@ -236,7 +236,7 @@ export function TransformStage() {
   const [soundDirector] = useState(() => new SoundDirector(sound));
   // Con `?debug=1`, cada suceso de sonido se publica como `SOUND_DEBUG_EVENT` en `window`.
   useEffect(() => soundDirector.setListener(debug ? publishSoundEvent : null), [soundDirector, debug]);
-  useEffect(() => sound.setTimbre(timbreFor(finishId)), [sound, finishId]);
+  useEffect(() => sound.setPalette(paletteFor(finishId)), [sound, finishId]);
 
   const [transformCount, setTransformCount] = useState(0);
 
@@ -339,7 +339,7 @@ export function TransformStage() {
     (id: FinishId) => {
       if (id === finishId || isMoving(controller.getState())) return;
       setChosenFinishId(id);
-      sound.setTimbre(timbreFor(id));
+      sound.setPalette(paletteFor(id));
       sound.playFinishChange();
     },
     [controller, finishId, sound],

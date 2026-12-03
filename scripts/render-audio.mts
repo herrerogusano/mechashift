@@ -25,13 +25,17 @@ const FPS = 60;
 const HOLD_SECONDS = 1.6;
 const TAIL_SECONDS = 1.8;
 
-/** Grabaciones: vehículo y acabado (las tres de la tarea 06b y dos más para comparar timbres). */
+/** Grabaciones: los siete acabados con el coche (para compararlos) y el camión metálico y el caza infernal. */
 const TAKES = [
   { vehicle: "car", rig: "CAR_RIG", finish: "low-poly-plano", file: "coche-low-poly.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "metalico-pulido", file: "coche-metalico.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "comic", file: "coche-comic.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "neon", file: "coche-neon.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "juguete", file: "coche-juguete.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "industrial", file: "coche-industrial.wav" },
+  { vehicle: "car", rig: "CAR_RIG", finish: "infernal", file: "coche-infernal.wav" },
   { vehicle: "truck", rig: "TRUCK_RIG", finish: "metalico-pulido", file: "camion-metalico.wav" },
   { vehicle: "jet", rig: "JET_RIG", finish: "infernal", file: "caza-infernal.wav" },
-  { vehicle: "bike", rig: "BIKE_RIG", finish: "juguete", file: "moto-juguete.wav" },
-  { vehicle: "car", rig: "CAR_RIG", finish: "neon", file: "coche-neon.wav" },
 ] as const;
 
 function argument(name: string): string | undefined {
@@ -124,27 +128,27 @@ async function main(): Promise<void> {
           interface OfflineModule {
             renderCycle(options: {
               windows: Windows;
-              timbre: unknown;
+              palette: unknown;
               sampleRate: number;
               fps: number;
               hold: number;
               tail: number;
             }): Promise<{ channels: Float32Array[]; sampleRate: number; events: { time: number; event: { id: string } }[] }>;
           }
-          interface TimbreModule {
-            timbreFor(id: string): unknown;
+          interface PaletteModule {
+            paletteFor(id: string): unknown;
           }
           type RigModule = Record<string, { parts: { window: [number, number] }[] }>;
           // Módulos que sirve el script (rutas del navegador, no de Node).
           const load = (path: string) => import(path) as Promise<unknown>;
           const offline = (await load("/src/lib/audio/offline.ts")) as OfflineModule;
-          const timbres = (await load("/src/lib/audio/timbre.ts")) as TimbreModule;
+          const palettes = (await load("/src/lib/audio/timbre.ts")) as PaletteModule;
           const rigFile = { CAR_RIG: "car", BIKE_RIG: "bike", TRUCK_RIG: "truck", JET_RIG: "jet" }[take.rig];
           const rig = ((await load(`/src/lib/rigs/${rigFile}.ts`)) as RigModule)[take.rig];
           if (!rig) throw new Error(`Rig desconocido: ${take.rig}`);
           const rendered = await offline.renderCycle({
             windows: rig.parts.map((part) => part.window),
-            timbre: timbres.timbreFor(take.finish),
+            palette: palettes.paletteFor(take.finish),
             sampleRate,
             fps,
             hold,

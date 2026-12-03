@@ -7,16 +7,15 @@ import { collectBrowserErrors } from "./utils/console";
 import { measureFlicker, type FlickerReport } from "./utils/flicker";
 import type { RgbaImage } from "./utils/pixels";
 import { decodePng } from "./utils/png";
-import { openScene } from "./utils/transform";
 
 /**
  * Neón sin mareo (CA2 de la tarea 06b): variación de luminancia de la pantalla
  * durante la transformación con el acabado neón, con el criterio de destello
  * general de WCAG 2.3.1 (ver `utils/flicker.ts`).
  *
- * La pantalla se muestrea a 30 capturas por segundo de tiempo de la página, no
+ * La pantalla se captura en cada fotograma dibujado, con el tiempo de la página, no
  * del reloj de la máquina: el reloj de la página (`page.clock`) se detiene y se
- * avanza 1/30 s antes de cada captura. Con SwiftShader cada fotograma tarda
+ * avanza un fotograma (16 ms) antes de cada captura. Con SwiftShader cada fotograma tarda
  * mucho más que eso en dibujarse, pero la aplicación ve el tiempo que le da la
  * prueba: la transformación, la cámara épica, el entorno animado, la estela, el
  * destello y la sacudida avanzan como en un dispositivo que dibujara 60
@@ -27,38 +26,76 @@ import { openScene } from "./utils/transform";
  * Con `NEON_FRAMES_DIR` definida, guarda las capturas en esa carpeta (para
  * revisarlas a ojo; fuera del repositorio).
  */
-const SAMPLE_FPS = 30;
+/**
+ * Una captura por fotograma dibujado: el reloj falso de Playwright dispara
+ * `requestAnimationFrame` cada 16 ms, así que se avanza exactamente eso (62,5
+ * fotogramas por segundo). Con 30 capturas por segundo se saltaba uno de cada
+ * dos fotogramas y un destello de un solo fotograma no se veía (revisión 06b-r1).
+ */
+const FRAME_MS = 16;
+const SAMPLE_FPS = 1000 / FRAME_MS;
 /** Tiempo que se sigue midiendo tras encajar: el destello dura 0,9 s y la sacudida, menos. */
 const AFTER_LOCK_SECONDS = 1.2;
 /** Duración de la ida (ritmo épico) en segundos; se duplica aquí a propósito. */
 const EPIC_DURATION_SECONDS = 3.6;
-/** Reposo previo con el reloj detenido, para empezar con el entorno en marcha. */
-const LEAD_IN_MS = 300;
+/**
+ * Fotograma, contado desde que carga la página, en el que empieza la ida. Fijo
+ * (no «tanto después de estar lista»): el estado de partida (ángulo del giro
+ * automático, rejilla, pulso del anillo) depende de los fotogramas dibujados
+ * desde la carga, y el número de fotogramas hasta estar lista varía de una
+ * ejecución a otra. Con `NEON_START_FRAME` se mide desde otro punto de partida
+ * (el giro automático mueve la cámara unos 0,06 rad por segundo).
+ */
+const START_FRAME = 150;
+function startFrame(): number {
+  const value = Number(process.env.NEON_START_FRAME);
+  return Number.isInteger(value) && value > 0 ? value : START_FRAME;
+}
+/** Hora fija del reloj de la página al cargar. */
+const CLOCK_START = Date.UTC(2026, 0, 1);
+/** Fotogramas como mucho hasta que la escena está lista. */
+const MAX_LOAD_FRAMES = 3000;
 /**
  * Cambios grandes de luminancia de la pantalla completa por segundo: la tarea
- * los quiere por debajo de 3. Con la referencia eran 2 (escritorio y móvil);
- * con la corrección, 0.
+ * los quiere por debajo de 3. Con la referencia, 2 (escritorio y móvil); con la
+ * corrección, 0. Medido en cada fotograma.
  */
 const MAX_LARGE_CHANGES_PER_SECOND = 2;
 /**
  * Cambios grandes por segundo en la peor de las nueve zonas (cada una del orden
- * del área mínima de WCAG). WCAG 2.3.1 admite 3 destellos (6 cambios); con la
- * referencia eran 4 y con la corrección 2–3: lo que queda son las aristas del
- * robot que cruzan el centro con la cámara épica (movimiento, no parpadeo).
+ * del área mínima de WCAG). WCAG 2.3.1 admite 3 destellos (6 cambios). Con la
+ * referencia, 4 en escritorio y móvil (y de 4 a 6 en móvil según el ángulo de
+ * partida de la cámara); con la corrección, 2 en los dos y en todos los ángulos
+ * medidos. El límite deja un cambio de margen y falla con la referencia.
  */
 const MAX_ZONE_CHANGES_PER_SECOND = 3;
 /**
- * Mayor salto de la luminancia media de una zona entre dos capturas seguidas.
- * Con la referencia, 0,26–0,37 (los brillos del suelo barriendo la pantalla con
- * la estela y el destello blanco); con la corrección, 0,10–0,17.
+ * Mayor salto de la luminancia media de una zona entre dos fotogramas seguidos.
+ * Con la referencia, 0,36 (escritorio) y 0,35 (móvil): brillos del suelo y de la
+ * chapa de un solo fotograma, la estela y el destello blanco. Con la corrección,
+ * 0,05 y 0,06 (0,08 como mucho en los demás ángulos de partida medidos en móvil).
  */
-const MAX_ZONE_STEP = 0.2;
+const MAX_ZONE_STEP = 0.15;
 const NEON_TEST_TIMEOUT = 600_000;
+
+/**
+ * Avanza un fotograma y espera a que la GPU termine de dibujarlo (`gl.finish()`
+ * sobre el contexto del lienzo): sin esa espera, la captura a veces mostraba
+ * aún el fotograma anterior y la secuencia variaba de una ejecución a otra.
+ */
+async function step(page: Page): Promise<void> {
+  await page.clock.runFor(FRAME_MS);
+  await page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    const gl = canvas?.getContext("webgl2");
+    gl?.finish();
+  });
+}
 
 async function captureSequence(page: Page, frames: number): Promise<RgbaImage[]> {
   const images: RgbaImage[] = [];
   for (let i = 0; i < frames; i += 1) {
-    await page.clock.runFor(1000 / SAMPLE_FPS);
+    await step(page);
     images.push(decodePng(await page.screenshot({ animations: "allow", caret: "initial" })));
   }
   return images;
@@ -85,20 +122,33 @@ function annotate(testInfo: TestInfo, label: string, report: FlickerReport): voi
 }
 
 async function measureTransformation(page: Page, testInfo: TestInfo, label: string): Promise<FlickerReport> {
-  // El reloj falso se instala antes de cargar (la aplicación guarda sus funciones de tiempo al
-  // arrancar) y corre solo hasta que la escena está lista; después se detiene y lo avanza la prueba.
-  await page.clock.install();
-  // Sin esperar a fotogramas estables: con el reloj detenido el ritmo de la máquina no importa.
-  const scene = await openScene(page, "/?finish=neon", { stableFrames: false });
+  // El reloj falso se instala detenido antes de cargar (la aplicación guarda sus funciones de
+  // tiempo al arrancar) y solo avanza cuando lo avanza la prueba, fotograma a fotograma, también
+  // mientras carga. Así el giro automático deja la cámara siempre en el mismo sitio al empezar la
+  // ida: con el reloj en marcha durante la carga, el ángulo de partida (y con él la trayectoria
+  // de la cámara épica) dependía de lo que tardara la máquina en cargar, y la medida variaba.
+  await page.clock.install({ time: CLOCK_START });
+  await page.clock.pauseAt(CLOCK_START + FRAME_MS);
+  await page.goto("/?finish=neon");
+  const scene = page.getByTestId("scene");
+  let loadFrames = 0;
+  while ((await scene.getAttribute("data-finish-ready")) !== "true") {
+    if (loadFrames >= MAX_LOAD_FRAMES) throw new Error(`La escena no estuvo lista en ${MAX_LOAD_FRAMES} fotogramas`);
+    await page.clock.runFor(FRAME_MS);
+    loadFrames += 1;
+  }
   await expect(scene).toHaveAttribute("data-finish", "neon");
-  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + LEAD_IN_MS);
+  testInfo.annotations.push({ type: `${label}: fotogramas hasta la escena lista`, description: String(loadFrames) });
+  const start = startFrame();
+  if (loadFrames > start) throw new Error(`La escena tardó ${loadFrames} fotogramas en estar lista, más que el de partida (${start})`);
+  for (let frame = loadFrames; frame < start; frame += 1) await page.clock.runFor(FRAME_MS);
   // Con el reloj detenido, `click` esperaría fotogramas que no llegan: se envía el clic directamente.
   await page.getByRole("button", { name: "Transformar" }).dispatchEvent("click");
   const frames = Math.ceil((EPIC_DURATION_SECONDS + AFTER_LOCK_SECONDS) * SAMPLE_FPS);
   const shots: Buffer[] = [];
   const images: RgbaImage[] = [];
   for (let i = 0; i < frames; i += 1) {
-    await page.clock.runFor(1000 / SAMPLE_FPS);
+    await step(page);
     const png = await page.screenshot({ animations: "allow", caret: "initial" });
     shots.push(png);
     images.push(decodePng(png));

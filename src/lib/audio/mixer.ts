@@ -31,6 +31,8 @@ const REVERB_RETURN = 0.55;
 const COMPRESSOR = { threshold: -16, knee: 10, ratio: 3, attack: 0.004, release: 0.22 } as const;
 /** Ganancia tras el compresor. */
 const MAKEUP_GAIN = 1.25;
+/** Tono general: estante de graves (cuerpo) y de agudos (menos brillo), en Hz y dB. */
+const TONE = { bodyHz: 140, bodyDb: 1, airHz: 2500, airDb: -5 } as const;
 /** Limitador: compresor muy rápido y de razón alta justo por debajo de 0 dBFS. */
 const LIMITER = { threshold: -2, knee: 0, ratio: 20, attack: 0.001, release: 0.08 } as const;
 
@@ -111,10 +113,22 @@ export function createMixer(context: BaseAudioContext, volumeLevel: number = DEF
   const volume = context.createGain();
   volume.gain.value = volumeLevel;
 
+  // Tono general: más cuerpo en graves y menos energía por encima de 2,5 kHz.
+  const body = context.createBiquadFilter();
+  body.type = "lowshelf";
+  body.frequency.value = TONE.bodyHz;
+  body.gain.value = TONE.bodyDb;
+  const air = context.createBiquadFilter();
+  air.type = "highshelf";
+  air.frequency.value = TONE.airHz;
+  air.gain.value = TONE.airDb;
+
   send.connect(convolver);
   convolver.connect(wet);
-  dry.connect(compressor);
-  wet.connect(compressor);
+  dry.connect(body);
+  wet.connect(body);
+  body.connect(air);
+  air.connect(compressor);
   compressor.connect(makeup);
   makeup.connect(limiter);
   limiter.connect(clip);
@@ -126,7 +140,7 @@ export function createMixer(context: BaseAudioContext, volumeLevel: number = DEF
     reverb: send,
     volume,
     dispose() {
-      for (const node of [dry, send, convolver, wet, compressor, makeup, limiter, clip, volume]) node.disconnect();
+      for (const node of [dry, send, convolver, wet, body, air, compressor, makeup, limiter, clip, volume]) node.disconnect();
     },
   };
 }

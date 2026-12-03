@@ -6,7 +6,17 @@ import { EPIC_RHYTHM } from "@/lib/rhythm/epic";
 import type { TransformState } from "@/lib/transform/state";
 
 import { createSlotMaterials, getFinish } from ".";
-import { AMBIENT_EASE_PER_SECOND, ambientLevel, FLOOR_ROUGHNESS, GRID_SPEED, NEON_FLASH, TRAIL_DAMP_ACTIVE } from "./neon";
+import {
+  AMBIENT_EASE_PER_SECOND,
+  ambientLevel,
+  BLOOM,
+  FLOOR_ROUGHNESS,
+  GLASS_ROUGHNESS,
+  GRID_SPEED,
+  NEON_FLASH,
+  PANEL_ROUGHNESS,
+  TRAIL_DAMP_ACTIVE,
+} from "./neon";
 import type { EnvironmentFrame } from "./types";
 
 const NEON = getFinish("neon");
@@ -91,6 +101,11 @@ describe("neón sin mareo", () => {
   it("estela corta, suelo menos pulido y destello más suave que la referencia", () => {
     expect(TRAIL_DAMP_ACTIVE).toBeLessThan(0.8);
     expect(FLOOR_ROUGHNESS).toBeGreaterThan(0.25);
+    // Chapa y cristales menos pulidos (sin brillos de un solo fotograma) y resplandor más bajo y más ancho.
+    expect(PANEL_ROUGHNESS).toBeGreaterThan(0.35);
+    expect(GLASS_ROUGHNESS).toBeGreaterThan(0.1);
+    expect(BLOOM.strength).toBeLessThan(0.72);
+    expect(BLOOM.radius).toBeGreaterThan(0.5);
     expect(NEON.effects.flash).toBe(NEON_FLASH);
     expect(NEON_FLASH.peakOpacity).toBeLessThan(EPIC_RHYTHM.flash.peakOpacity / 2);
     // Los demás acabados conservan el destello del ritmo épico.
