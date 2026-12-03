@@ -20,3 +20,4 @@
 | 2026-12-03 | 05c · pruebas rápidas | 2 | PASS | [05c-r2](reviews/05c-r2.md) |
 | 2026-12-03 | 06 · móvil, README y producción | 1 | FAIL | [06-r1](reviews/06-r1.md) |
 | 2026-12-03 | 06 · móvil, README y producción | 2 | PASS | [06-r2](reviews/06-r2.md) |
+| 2026-12-03 | 06b · mejoras | 1 | FAIL | [06b-r1](reviews/06b-r1.md) |
