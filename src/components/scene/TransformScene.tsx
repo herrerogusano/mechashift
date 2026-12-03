@@ -59,8 +59,12 @@ interface TransformSceneProps {
   readonly onProgressFrame?: (progress: number) => void;
   /** Diagnóstico: recursos de GPU vivos, cada pocos fotogramas. */
   readonly onGpuInfo?: (info: GpuInfo) => void;
-  /** Diagnóstico: caja del rig en pantalla, cada pocos fotogramas. */
-  readonly onRigBounds?: (bounds: ScreenBounds) => void;
+  /**
+   * Diagnóstico: caja del rig en pantalla, cada pocos fotogramas, con el
+   * progreso del fotograma en que se midió (una muestra tomada antes de
+   * terminar la ida no es la del plano final).
+   */
+  readonly onRigBounds?: (bounds: ScreenBounds, progress: number) => void;
 }
 
 /**
@@ -121,7 +125,7 @@ export function TransformScene({
     frameCount.current += 1;
     if (onRigBounds && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
       const bounds = director.rigScreenBounds(state.camera);
-      if (bounds) onRigBounds(bounds);
+      if (bounds) onRigBounds(bounds, progress);
     }
     if (onGpuInfo && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
       const { memory, programs, render } = state.gl.info;

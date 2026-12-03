@@ -1,8 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES } from "./utils/finishes";
 import { annotateCycle, openScene, readStateTransitions, recordStateTransitions, statesOnly, STATE_TIMEOUT } from "./utils/transform";
+import { readRigBounds } from "./utils/vehicles";
 
 /**
  * La moto en el perfil de móvil emulado (proyecto «movil», Pixel 7): se
@@ -20,29 +21,6 @@ const MOBILE_TEST_TIMEOUT = 150_000;
  */
 const MIN_TOP_MARGIN = 0.02;
 
-interface Bounds {
-  readonly top: number;
-  readonly bottom: number;
-}
-
-/** Caja del rig en pantalla: espera a que se repita igual dos veces seguidas. */
-async function readRigBounds(page: Page): Promise<Bounds> {
-  const element = page.getByTestId("rig-bounds");
-  let previous = "";
-  let latest = "";
-  await expect
-    .poll(
-      async () => {
-        previous = latest;
-        latest = `${await element.getAttribute("data-top")},${await element.getAttribute("data-bottom")}`;
-        return latest === previous && !latest.includes("null");
-      },
-      { timeout: 30_000, intervals: [500] },
-    )
-    .toBe(true);
-  const [top, bottom] = latest.split(",").map(Number);
-  return { top: top ?? NaN, bottom: bottom ?? NaN };
-}
 
 test.describe("moto en móvil", () => {
   test.describe.configure({ timeout: MOBILE_TEST_TIMEOUT });

@@ -115,6 +115,11 @@ export async function checkTransformCycle(page: Page, testInfo: TestInfo, id: Ve
     type: "fotogramas de la ida · mayor hueco (ms) · segunda captura separada",
     description: `${during.frames} · ${during.maxGapMs.toFixed(0)} · ${during.separated ? "sí" : "no"}`,
   });
+  // Con un solo fotograma en la ida no hay dos capturas que comparar: falla con un mensaje claro.
+  expect(
+    during.frames,
+    `la ida solo dibujó ${during.frames} fotograma(s) (mayor hueco ${during.maxGapMs.toFixed(0)} ms): hacen falta 2 para comprobar que hay animación`,
+  ).toBeGreaterThanOrEqual(2);
   expect(during.states).toEqual(["transforming", "transforming"]);
   annotate(testInfo, "durante la transformación: diffRatio", diffRatio(during.first, during.second));
   expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
@@ -193,22 +198,36 @@ export interface ScreenBounds {
   readonly bottom: number;
 }
 
-/** Caja del rig en pantalla que publica el diagnóstico: espera a que se repita igual dos veces seguidas. */
+/**
+ * Caja del rig en pantalla que publica el diagnóstico con la transformación
+ * terminada: espera a dos muestras distintas (`data-sample`) seguidas, las dos
+ * medidas en un fotograma con el progreso en 1 (`data-progress`), que den lo
+ * mismo. Leer la misma muestra dos veces no basta: con pocos fotogramas por
+ * segundo, la última publicada al llegar a `robot` puede ser de un fotograma
+ * anterior al plano final de la cámara épica.
+ */
 export async function readRigBounds(page: Page): Promise<ScreenBounds> {
   const element = page.getByTestId("rig-bounds");
-  let previous = "";
-  let latest = "";
+  const seen: { sample: string; value: string }[] = [];
   await expect
     .poll(
       async () => {
-        previous = latest;
-        latest = `${await element.getAttribute("data-top")},${await element.getAttribute("data-bottom")}`;
-        return latest === previous && !latest.includes("null");
+        const [sample, progress, top, bottom] = await Promise.all(
+          ["sample", "progress", "top", "bottom"].map((name) => element.getAttribute(`data-${name}`)),
+        );
+        if (sample === null || sample === undefined || progress !== "1.000" || top === null || top === undefined || bottom === null || bottom === undefined) {
+          seen.length = 0;
+          return false;
+        }
+        if (seen.at(-1)?.sample === sample) return false;
+        seen.push({ sample, value: `${top},${bottom}` });
+        const [previous, latest] = seen.slice(-2);
+        return previous !== undefined && latest !== undefined && previous.value === latest.value;
       },
-      { timeout: 30_000, intervals: [500] },
+      { timeout: 60_000, intervals: [250] },
     )
     .toBe(true);
-  const [top, bottom] = latest.split(",").map(Number);
+  const [top, bottom] = (seen.at(-1)?.value ?? "").split(",").map(Number);
   return { top: top ?? NaN, bottom: bottom ?? NaN };
 }
 

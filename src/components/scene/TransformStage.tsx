@@ -415,7 +415,7 @@ export function TransformStage() {
     element.dataset.sample = String(Number(element.dataset.sample ?? "0") + 1);
   }, []);
 
-  const handleRigBounds = useCallback((bounds: ScreenBounds) => {
+  const handleRigBounds = useCallback((bounds: ScreenBounds, progress: number) => {
     const element = boundsRef.current;
     if (!element) return;
     const f = (v: number) => v.toFixed(3);
@@ -424,6 +424,11 @@ export function TransformStage() {
     element.dataset.bottom = f(bounds.bottom);
     element.dataset.left = f(bounds.left);
     element.dataset.right = f(bounds.right);
+    // Progreso del fotograma medido y número de muestra: las pruebas esperan dos muestras
+    // distintas tomadas con la transformación terminada, no la misma leída dos veces ni una
+    // tomada a mitad de la cámara épica.
+    element.dataset.progress = f(progress);
+    element.dataset.sample = String(Number(element.dataset.sample ?? "0") + 1);
   }, []);
 
   const handleSeek = useCallback((progress: number) => controller.seek(progress), [controller]);

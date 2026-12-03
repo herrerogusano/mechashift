@@ -136,9 +136,10 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
         let startedAt = 0;
         let first: Promise<ImageBitmap> | null = null;
         let firstTimes: [number, number] = [0, 0];
+        let firstState = "";
         // Candidata a segunda captura: el fotograma más reciente que sigue en la ida, al menos
         // `count` fotogramas y `minGap` ms después de la primera. Se sustituye en cada fotograma.
-        let candidate: { bitmap: Promise<ImageBitmap>; times: [number, number]; separated: boolean } | null = null;
+        let candidate: { bitmap: Promise<ImageBitmap>; times: [number, number]; separated: boolean; state: string } | null = null;
         let framesAfterFirst = 0;
         let lastFrame = 0;
         let maxGap = 0;
@@ -147,7 +148,8 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
           void Promise.all([first, second?.bitmap].filter((p): p is Promise<ImageBitmap> => p !== null && p !== undefined)).then(
             (bitmaps) => {
               result.images = bitmaps.map(encode);
-              result.states = ["transforming", ...(second ? ["transforming"] : [])];
+              // Estado real de cada captura, leído en el momento de tomarla.
+              result.states = [firstState, ...(second ? [second.state] : [])];
               result.times = [...firstTimes, ...(second ? second.times : [])];
               Reflect.set(result, "frames", framesAfterFirst + 1);
               Reflect.set(result, "maxGapMs", maxGap);
@@ -171,7 +173,7 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
           const before = performance.now();
           const bitmap = snap();
           const previous = candidate;
-          candidate = { bitmap, times: [before - startedAt, performance.now() - startedAt], separated };
+          candidate = { bitmap, times: [before - startedAt, performance.now() - startedAt], separated, state: state() };
           if (previous) void previous.bitmap.then((b) => b.close());
           requestAnimationFrame(tick);
         };
@@ -184,6 +186,7 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
             const before = performance.now();
             first = snap();
             firstTimes = [before - startedAt, performance.now() - startedAt];
+            firstState = state();
             lastFrame = now;
             requestAnimationFrame(tick);
           });
