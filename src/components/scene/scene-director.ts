@@ -113,6 +113,28 @@ function mountEnvironmentMap(runtime: FinishRuntime, gl: WebGLRenderer, scene: S
   };
 }
 
+/**
+ * Dibuja la escena una vez con todos los objetos en cuadro (sin descarte por
+ * frustum). Algunos rasterizadores (SwiftShader, y drivers de móvil) terminan de
+ * preparar un programa la primera vez que dibujan con él, no al enlazarlo: sin
+ * este dibujo, el primer objeto que entra en cuadro con la cámara épica para la
+ * ida. El fotograma siguiente sobrescribe este dibujo.
+ */
+export function warmUpRender(gl: WebGLRenderer, scene: Scene, camera: Camera): void {
+  const culled: Object3D[] = [];
+  scene.traverse((object) => {
+    if (object.frustumCulled) {
+      culled.push(object);
+      object.frustumCulled = false;
+    }
+  });
+  try {
+    gl.render(scene, camera);
+  } finally {
+    for (const object of culled) object.frustumCulled = true;
+  }
+}
+
 export class SceneDirector {
   readonly sparkGeometry: BufferGeometry;
 
@@ -258,6 +280,12 @@ export class SceneDirector {
     this.environment = env;
     this.pipeline = pipeline;
     this.applySize(gl);
+    // three.js compila el programa de un material la primera vez que dibuja un objeto con él.
+    // Los objetos que solo entran en cuadro con la cámara épica (por ejemplo, el panel de luz
+    // cenital del metálico) se compilarían a mitad de la ida y la pararían. Se compilan todos
+    // ahora, al montar el acabado, estén o no en cuadro.
+    gl.compile(scene, camera);
+    warmUpRender(gl, scene, camera);
 
     return () => {
       if (this.runtime === runtime) {

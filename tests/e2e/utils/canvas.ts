@@ -68,6 +68,16 @@ export interface AnimationCaptures {
   readonly states: readonly [string, string];
   /** Inicio y fin de la llamada de cada captura, en ms desde que empezó la ida. */
   readonly timesMs: readonly number[];
+  /** Fotogramas dibujados durante la ida (desde la primera captura). */
+  readonly frames: number;
+  /** Mayor hueco entre dos fotogramas seguidos de la ida, en ms. */
+  readonly maxGapMs: number;
+  /**
+   * La segunda captura cumple la separación pedida (fotogramas y tiempo). Si un
+   * parón deja pocos fotogramas en la ida, es el último fotograma de la ida,
+   * aunque esté más cerca de la primera.
+   */
+  readonly separated: boolean;
 }
 
 const ANIMATION_CAPTURES_KEY = "__animationCaptures";
@@ -75,10 +85,14 @@ const ANIMATION_CAPTURES_KEY = "__animationCaptures";
 /**
  * Prepara dos capturas del lienzo durante la ida, tomadas dentro de la página
  * sin idas y vueltas a Node: la primera en el primer fotograma con
- * `data-transform-state="transforming"` y la segunda al menos `frames`
- * fotogramas y `minSeparationMs` después. Así, aunque un acabado pesado dibuje
- * 2 fps, las dos caen dentro de los 3,6 s reales de la ida. Se llama antes de pulsar «Transformar»; el
- * resultado se lee con `readAnimationCaptures`.
+ * `data-transform-state="transforming"` y la segunda en el último fotograma
+ * que todavía es de la ida, preferiblemente al menos `frames` fotogramas y
+ * `minSeparationMs` después de la primera (`separated`). Como la candidata se
+ * renueva en cada fotograma de la ida, un parón no la empuja fuera de la ida:
+ * las dos capturas son siempre de `transforming` si la ida dibujó al menos
+ * dos fotogramas. Anota además los fotogramas de la ida y el mayor hueco entre
+ * ellos. Se llama antes de pulsar «Transformar»; el resultado se lee con
+ * `readAnimationCaptures`.
  */
 export async function armAnimationCaptures(scope: Locator, frames: number, minSeparationMs: number): Promise<void> {
   await scope.evaluate(
@@ -102,7 +116,6 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
         // la copia sin bloquear el hilo principal: leer los píxeles con `drawImage` en
         // mitad de la ida tardaba hasta 4 s con un acabado pesado y la ida terminaba antes
         // de la segunda captura.
-        const snapshots: Promise<ImageBitmap>[] = [];
         const encode = (bitmap: ImageBitmap): EncodedCapture => {
           const target = document.createElement("canvas");
           target.width = width;
@@ -119,33 +132,59 @@ export async function armAnimationCaptures(scope: Locator, frames: number, minSe
           return { width, height, base64: btoa(binary) };
         };
         const state = () => container.getAttribute("data-transform-state") ?? "";
-        const take = () => {
-          const before = performance.now();
-          snapshots.push(createImageBitmap(canvas, { resizeWidth: width, resizeHeight: height }));
-          result.states.push(state());
-          result.times.push(before - startedAt, performance.now() - startedAt);
-        };
+        const snap = () => createImageBitmap(canvas, { resizeWidth: width, resizeHeight: height });
         let startedAt = 0;
-        let remaining = count;
-        const tick = () => {
-          remaining -= 1;
-          if (remaining > 0 || performance.now() - startedAt < minGap) {
-            requestAnimationFrame(tick);
+        let first: Promise<ImageBitmap> | null = null;
+        let firstTimes: [number, number] = [0, 0];
+        // Candidata a segunda captura: el fotograma más reciente que sigue en la ida, al menos
+        // `count` fotogramas y `minGap` ms después de la primera. Se sustituye en cada fotograma.
+        let candidate: { bitmap: Promise<ImageBitmap>; times: [number, number]; separated: boolean } | null = null;
+        let framesAfterFirst = 0;
+        let lastFrame = 0;
+        let maxGap = 0;
+        const finish = () => {
+          const second = candidate;
+          void Promise.all([first, second?.bitmap].filter((p): p is Promise<ImageBitmap> => p !== null && p !== undefined)).then(
+            (bitmaps) => {
+              result.images = bitmaps.map(encode);
+              result.states = ["transforming", ...(second ? ["transforming"] : [])];
+              result.times = [...firstTimes, ...(second ? second.times : [])];
+              Reflect.set(result, "frames", framesAfterFirst + 1);
+              Reflect.set(result, "maxGapMs", maxGap);
+              Reflect.set(result, "separated", second?.separated ?? false);
+              result.done = true;
+            },
+          );
+        };
+        const tick = (now: number) => {
+          maxGap = Math.max(maxGap, now - lastFrame);
+          lastFrame = now;
+          if (state() !== "transforming") {
+            finish();
             return;
           }
-          take();
-          void Promise.all(snapshots).then((bitmaps) => {
-            result.images = bitmaps.map(encode);
-            result.done = true;
-          });
+          framesAfterFirst += 1;
+          const elapsed = performance.now() - startedAt;
+          const separated = framesAfterFirst >= count && elapsed >= minGap;
+          // Una candidata separada no se cambia por otra sin separar (no puede pasar: el tiempo
+          // solo crece), y cualquier fotograma posterior de la ida sustituye a la anterior.
+          const before = performance.now();
+          const bitmap = snap();
+          const previous = candidate;
+          candidate = { bitmap, times: [before - startedAt, performance.now() - startedAt], separated };
+          if (previous) void previous.bitmap.then((b) => b.close());
+          requestAnimationFrame(tick);
         };
         const observer = new MutationObserver(() => {
           if (state() !== "transforming") return;
           observer.disconnect();
           startedAt = performance.now();
           // Primer fotograma ya dibujado con la ida en marcha.
-          requestAnimationFrame(() => {
-            take();
+          requestAnimationFrame((now) => {
+            const before = performance.now();
+            first = snap();
+            firstTimes = [before - startedAt, performance.now() - startedAt];
+            lastFrame = now;
             requestAnimationFrame(tick);
           });
         });
@@ -162,18 +201,31 @@ export async function readAnimationCaptures(page: Page, timeout: number): Promis
     timeout,
   });
   const encoded = await page.evaluate(
-    (key) => Reflect.get(window, key) as { images: EncodedCapture[]; states: string[]; times: number[] },
+    (key) =>
+      Reflect.get(window, key) as {
+        images: EncodedCapture[];
+        states: string[];
+        times: number[];
+        frames: number;
+        maxGapMs: number;
+        separated: boolean;
+      },
     ANIMATION_CAPTURES_KEY,
   );
   const decode = (e: EncodedCapture | undefined): RgbaImage => {
-    if (!e) throw new Error("Falta una captura");
+    if (!e) throw new Error("Falta la primera captura de la ida");
     return { width: e.width, height: e.height, data: new Uint8Array(Buffer.from(e.base64, "base64")) };
   };
+  const first = decode(encoded.images[0]);
   return {
-    first: decode(encoded.images[0]),
-    second: decode(encoded.images[1]),
+    first,
+    // Si la ida solo dibujó un fotograma no hay segunda captura: `states` lo dice ("") y la prueba falla.
+    second: encoded.images[1] ? decode(encoded.images[1]) : first,
     states: [encoded.states[0] ?? "", encoded.states[1] ?? ""],
     timesMs: encoded.times,
+    frames: encoded.frames,
+    maxGapMs: encoded.maxGapMs,
+    separated: encoded.separated,
   };
 }
 

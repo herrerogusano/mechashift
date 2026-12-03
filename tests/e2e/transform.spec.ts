@@ -136,6 +136,10 @@ test.describe("transformación del coche", () => {
       type: "capturas durante la ida (inicio y fin de cada una, ms desde el comienzo)",
       description: during.timesMs.map((t) => t.toFixed(0)).join(" / "),
     });
+    test.info().annotations.push({
+      type: "fotogramas de la ida · mayor hueco (ms) · segunda captura separada",
+      description: `${during.frames} · ${during.maxGapMs.toFixed(0)} · ${during.separated ? "sí" : "no"}`,
+    });
     expect(during.states).toEqual(["transforming", "transforming"]);
     note("durante la transformación: diffRatio", diffRatio(during.first, during.second));
     expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
