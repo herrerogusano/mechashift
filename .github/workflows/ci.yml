@@ -63,7 +63,10 @@ jobs:
         # de 6,6 min aunque se añada o quite una prueba antes de ellos. Medido en el CI (ejecución
         # 47054680091): suite de 48,6 min y, como mucho, 5,3 min de pruebas por fragmento (8/22, con
         # 6 min 15 s de trabajo); el 14/22 duró 14 min 57 s por la instalación de dependencias, no
-        # por sus pruebas (3,4 min): ver `container`.
+        # por sus pruebas (3,4 min): ver `container`. Con la imagen de Playwright (ejecución 47059434763,
+        # commit 3390fdb), sin paso de instalación y unos 30 s de arranque del contenedor: el más
+        # largo es el 8/22, con 5 min 39 s (intento 1) y 6 min 43 s (intento 2); suite de 49,5 min
+        # en el intento 2.
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     steps:
       - uses: actions/checkout@v7

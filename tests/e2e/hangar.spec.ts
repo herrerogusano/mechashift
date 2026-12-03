@@ -59,7 +59,9 @@ test.describe("hangar con sesión (proyecto real)", () => {
 
   // En escritorio, a tamaño real: con la densidad 0,5, axe en el hangar deja ocupado el proceso de la GPU
   // de SwiftShader y el clic en «Cargar» se para 4–6 s, más que los 5 s del aviso «cargado en el taller»
-  // (ver `playwright.config.ts`). En móvil (densidad 0,75) no pasa.
+  // (ver `playwright.config.ts`). En móvil (densidad 0,75) no pasa: el proyecto «movil» no filtra por
+  // la etiqueta, así que allí se ejecuta a su densidad reducida aunque el informe muestre `@tamano-real`
+  // (las etiquetas son fijas por prueba y no pueden depender del proyecto).
   test("guardar, recargar y persistir, cargar, contar la transformación y borrar", sizeDetails(true), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const name = `${E2E_PREFIX}Ñandú ágil ${testInfo.project.name} ${Date.now().toString(36)}`;

@@ -142,9 +142,10 @@ Tiempo de la suite E2E en el CI (suma de las duraciones de todas las pruebas y f
 |---|---|---|---|---|
 | Antes (tarea 05b) | 20 | 91,8 min | 14 min 50 s de trabajo (7/20, con 13,7 min de pruebas) | CI, ejecución `47028099606`, intento 2 |
 | Después, estimación | 22 | unos 55 min | unos 6,6 min de pruebas (más ~1,2 min de preparación del trabajo) | Duración de cada prueba en el CI de la 05b por la razón medida en WSL (abajo) |
-| Después, medido | 22 | 48,6 min | 14 min 57 s de trabajo (14/22): 10 min 55 s instalando dependencias con apt y 3,4 min de pruebas. Sin ese paso, el más largo es el 8/22: 6 min 15 s de trabajo y 5,3 min de pruebas | CI, ejecución `47054680091` (commit `2ead746`) |
+| Después, medido con apt (histórico) | 22 | 48,6 min | 14 min 57 s de trabajo (14/22): 10 min 55 s instalando dependencias con apt y 3,4 min de pruebas. Sin ese paso, el más largo es el 8/22: 6 min 15 s de trabajo y 5,3 min de pruebas | CI, ejecución `47054680091` (commit `2ead746`) |
+| Después, medido (configuración entregada) | 22 | 49,5 min (intento 2) | 8/22: 5 min 39 s de trabajo en el intento 1 y 6 min 43 s en el intento 2. Sin paso de instalación de dependencias; el contenedor tarda unos 30 s en iniciarse | CI, ejecución `47059434763` (commit `3390fdb`), imagen de Playwright, intentos 1 y 2 |
 
-El paso lento del fragmento 14/22 fue la instalación de las dependencias del sistema de Chromium (`playwright install --with-deps`): bajó 35,1 MB a 55,3 kB/s desde el espejo de Ubuntu del ejecutor; en los otros 21 fragmentos tardó 17–51 s. Desde entonces los trabajos E2E se ejecutan en la imagen oficial de Playwright (`mcr.microsoft.com/playwright`, misma versión que `@playwright/test`), que ya trae Chromium y sus dependencias, y ese paso desaparece.
+En la ejecución histórica `47054680091`, el paso lento del fragmento 14/22 fue la instalación de las dependencias del sistema de Chromium (`playwright install --with-deps`): bajó 35,1 MB a 55,3 kB/s desde el espejo de Ubuntu del ejecutor; en los otros 21 fragmentos tardó 17–51 s. Desde entonces los trabajos E2E se ejecutan en la imagen oficial de Playwright (`mcr.microsoft.com/playwright`, misma versión que `@playwright/test`), que ya trae Chromium y sus dependencias, y ese paso desaparece: es la configuración medida en `47059434763`.
 
 Medida en WSL (Ubuntu, 4 CPU con `taskset`, como el CI, sin variables de Supabase) de un subconjunto representativo, el mismo antes y después: `acabados.spec.ts` (20 pruebas de escritorio), `colores-escritorio.spec.ts` (7) y `moto-movil.spec.ts` (3).
 
