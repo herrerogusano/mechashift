@@ -15,6 +15,8 @@ type Window = readonly [number, number];
 
 export interface RenderOptions {
   readonly windows: readonly Window[];
+  /** Posición estéreo de cada pieza. */
+  readonly pans?: readonly number[];
   readonly palette: SoundPalette;
   readonly sampleRate: number;
   /** Fotogramas por segundo simulados. */
@@ -32,7 +34,7 @@ export interface RenderResult {
 }
 
 export async function renderCycle(options: RenderOptions): Promise<RenderResult> {
-  const cycle = simulateCycle(options.windows, { fps: options.fps, hold: options.hold });
+  const cycle = simulateCycle(options.windows, { fps: options.fps, hold: options.hold, pans: options.pans });
   const seconds = cycle.end + options.tail;
   const context = new OfflineAudioContext(2, Math.ceil(seconds * options.sampleRate), options.sampleRate);
   const mixer = createMixer(context);
@@ -40,6 +42,7 @@ export async function renderCycle(options: RenderOptions): Promise<RenderResult>
     context,
     dry: mixer.dry,
     reverb: mixer.reverb,
+    reverbReturn: mixer.reverbReturn,
     buffers: createVoiceBuffers(context),
     palette: options.palette,
     sources: [],

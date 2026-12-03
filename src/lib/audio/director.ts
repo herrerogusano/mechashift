@@ -36,6 +36,8 @@ export interface SoundChange {
   readonly from: number;
   /** Ventanas temporales de las piezas del rig. */
   readonly windows: readonly Window[];
+  /** Posición estéreo de cada pieza (`piecePan`), en el mismo orden que `windows`. */
+  readonly pans?: readonly number[];
   readonly reducedMotion: boolean;
   readonly rhythm?: EpicRhythm;
 }
@@ -58,8 +60,8 @@ export class SoundDirector {
     const score = change.reducedMotion
       ? reducedMotionScore(change.direction)
       : change.direction === 1
-        ? transformScore(change.windows, change.rhythm)
-        : revertScore(change.windows, change.rhythm);
+        ? transformScore(change.windows, change.rhythm, change.pans)
+        : revertScore(change.windows, change.rhythm, change.pans);
     this.tracker.begin(score, change.from);
   }
 

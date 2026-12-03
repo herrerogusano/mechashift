@@ -1,19 +1,30 @@
 /**
- * Voces del sonido sintetizado (Web Audio, sin archivos): cada suceso de la
- * partitura se construye con osciladores, ruido generado y filtros, según la
- * paleta sonora del acabado (`timbre.ts`).
+ * Voces del sonido sintetizado (Web Audio, sin archivos), con diseño de tráiler
+ * cinematográfico sobre el ritmo épico. Estructura común a todos los acabados,
+ * con el color de cada uno (`timbre.ts`):
  *
- * - Movimiento de las piezas (`servo` en la partitura): texturas mecánicas
- *   graves y con peso (hidráulica, motor grande, roce metálico, aire, engranaje
- *   lento, trinquete, barrido de sintetizador, neumático, cadena o fuego).
- * - Encaje de cada grupo (`clank`) y asentamiento en la vuelta (`settle`): el
- *   material de golpe de la paleta (madera, acero, golpe de dibujos animados,
- *   golpe sintético, plástico hueco, martillo sobre hierro o roca).
- * - Subida de la cámara lenta, ojos e impacto final: comunes, con el registro,
- *   el material y la sala de la paleta.
+ * - Arranque (`launch`): sub-golpe de 50 a 30 Hz que se nota en el pecho,
+ *   estruendo metálico ancho (ruido en bandas inarmónicas, a los dos lados) y
+ *   las texturas pesadas de la paleta durante el tramo rápido.
+ * - Movimiento de las piezas (`servo`): mecanismos pesados en capas (placas de
+ *   acero que se deslizan, hidráulica, las texturas de la paleta) y microgolpes
+ *   aleatorios con semilla (cerrojos y engranajes grandes) en la posición
+ *   estéreo de cada grupo de piezas.
+ * - Encaje de cada grupo (`clank`) y asentamiento (`settle`): impactos, no
+ *   notas: transitorio de ruido duro, cuerpo grave corto con caída de tono y un
+ *   «clunk» de medios con resonancias inarmónicas muy amortiguadas, con
+ *   variación por pieza y más grave y fuerte cuanto más pesado el grupo.
+ * - Cámara lenta (`rise`): subida tensa con ruido filtrado ascendente, un tono
+ *   grave que se tensa y la reverberación creciendo; el resto baja.
+ * - Ojos (`eyes`): encendido oscuro y grave, sin pitido.
+ * - Silencio dramático (`hush`): todo baja a casi silencio justo antes del encaje.
+ * - Encaje final (`impact`): «braam» grave, ancho y saturado, sub-golpe, choque
+ *   metálico y cola de reverberación larga.
  *
- * Todo pasa por el paso bajo de la paleta: cuerpo entre 60 y 400 Hz y
- * armónicos medios para los altavoces pequeños, con poca energía arriba.
+ * Nada imita sonidos característicos de ninguna franquicia: no hay ráfagas de
+ * chasquidos ascendentes; los microgolpes caen en instantes y registros
+ * aleatorios (con semilla), sin formar escalas ni arpegios.
+ *
  * Todo se programa en la hora de audio `when` que recibe la voz. Funciona en un
  * `AudioContext` (en vivo) y en un `OfflineAudioContext` (grabaciones).
  */
@@ -21,7 +32,7 @@
 import { parkMiller } from "@/lib/math";
 
 import type { SoundEvent } from "./cues";
-import { softClipCurve } from "./mixer";
+import { REVERB_RETURN, softClipCurve } from "./mixer";
 import type { HitMaterial, MotionLayer, SoundPalette } from "./timbre";
 
 /** Valor mínimo de las rampas exponenciales (no admiten 0). */
@@ -38,10 +49,40 @@ const CLICKS_SECONDS = 1;
 const CLICKS_PER_SECOND = 20;
 /** Chispazos por segundo del crepitar del fuego. */
 const CRACKLES_PER_SECOND = 26;
-/** Nivel de la capa armónica de los golpes graves (se oyen en altavoces pequeños). */
+/** Capa armónica de los golpes graves (diente de sierra con paso bajo): nivel y corte. */
 const HARMONIC_LEVEL = 0.45;
-/** Corte de la capa armónica de los golpes graves, en Hz. */
 const HARMONIC_CUTOFF = 1000;
+/** Microgolpes por segundo durante el movimiento de un grupo de peso 1. */
+const MICRO_RATE = 7;
+/** Nivel residual durante el silencio dramático y rampa de entrada en él, en segundos. */
+const HUSH_LEVEL = 0.02;
+const HUSH_FADE = 0.04;
+/** Nivel del gruñido de medios del «braam», respecto a la pila. */
+const BRAAM_GROWL = 1.5;
+
+/*
+ * Jerarquía de la mezcla (picos antes del compresor): el movimiento queda claramente por
+ * debajo de los encajes; la subida crece hasta el silencio; el arranque y el «braam» son lo
+ * más fuerte.
+ */
+const LEVEL = {
+  launchSub: 0.4,
+  launchCrash: 1.6,
+  launchPunch: 1.8,
+  motion: 0.24,
+  slide: 0.04,
+  hydraulic: 0.03,
+  micro: 0.15,
+  lock: 0.6,
+  riseNoise: 0.22,
+  riseTone: 0.2,
+  riseSub: 0.16,
+  eyes: 0.2,
+  braamSub: 0.65,
+  braamKick: 0.8,
+  braam: 0.6,
+  braamCrash: 1,
+} as const;
 
 /** Búferes generados que comparten las voces. */
 export interface VoiceBuffers {
@@ -55,10 +96,12 @@ export interface VoiceBuffers {
 /** Lo que necesita una voz para sonar. */
 export interface VoiceTarget {
   readonly context: BaseAudioContext;
-  /** Bus seco. */
-  readonly dry: AudioNode;
-  /** Envío a la reverberación. */
-  readonly reverb: AudioNode;
+  /** Bus seco del cambio en curso. */
+  readonly dry: GainNode;
+  /** Envío a la reverberación del cambio en curso. */
+  readonly reverb: GainNode;
+  /** Retorno de la reverberación de la mezcla (el silencio dramático lo baja). */
+  readonly reverbReturn: GainNode;
   readonly buffers: VoiceBuffers;
   readonly palette: SoundPalette;
   /** Recoge las fuentes que se crean (para poder pararlas). */
@@ -78,7 +121,7 @@ export function createVoiceBuffers(context: BaseAudioContext): VoiceBuffers {
   const jitter = parkMiller(CLICKS_SEED);
   const teeth = Math.round(CLICKS_SECONDS * CLICKS_PER_SECOND);
   for (let tooth = 0; tooth < teeth; tooth += 1) {
-    const start = Math.round(((tooth + (jitter() - 0.5) * 0.2) / CLICKS_PER_SECOND) * rate);
+    const start = Math.round(((tooth + (jitter() - 0.5) * 0.3) / CLICKS_PER_SECOND) * rate);
     const level = 0.6 + 0.4 * jitter();
     const tone = 180 + 140 * jitter();
     const length = Math.round(0.03 * rate);
@@ -86,7 +129,7 @@ export function createVoiceBuffers(context: BaseAudioContext): VoiceBuffers {
       if (start + i < 0) continue;
       const t = i / rate;
       const env = Math.exp(-t / 0.006);
-      clickData[start + i] = (clickData[start + i] ?? 0) + level * env * (Math.sin(2 * Math.PI * tone * t) * 0.8 + (jitter() * 2 - 1) * 0.2);
+      clickData[start + i] = (clickData[start + i] ?? 0) + level * env * (Math.sin(2 * Math.PI * tone * t) * 0.6 + (jitter() * 2 - 1) * 0.4);
     }
   }
 
@@ -110,9 +153,10 @@ export function createVoiceBuffers(context: BaseAudioContext): VoiceBuffers {
 
 /**
  * Entrada de una voz: paso bajo de la paleta, posición estéreo, bus seco y
- * envío a la sala (`send` × la sala de la paleta).
+ * envío a la sala (`send` × la sala de la paleta). Devuelve también la
+ * ganancia del envío, para poder automatizarla (la subida la hace crecer).
  */
-function output(target: VoiceTarget, pan: number, send: number): GainNode {
+function route(target: VoiceTarget, pan: number, send: number): { input: GainNode; send: GainNode } {
   const { context, palette } = target;
   const input = context.createGain();
   const tone = context.createBiquadFilter();
@@ -124,14 +168,15 @@ function output(target: VoiceTarget, pan: number, send: number): GainNode {
   input.connect(tone);
   tone.connect(panner);
   panner.connect(target.dry);
-  const amount = send * palette.room;
-  if (amount > 0) {
-    const sendGain = context.createGain();
-    sendGain.gain.value = amount;
-    panner.connect(sendGain);
-    sendGain.connect(target.reverb);
-  }
-  return input;
+  const sendGain = context.createGain();
+  sendGain.gain.value = send * palette.room;
+  panner.connect(sendGain);
+  sendGain.connect(target.reverb);
+  return { input, send: sendGain };
+}
+
+function output(target: VoiceTarget, pan: number, send: number): GainNode {
+  return route(target, pan, send).input;
 }
 
 /** Envolvente ataque-caída: sube a `peak` en `attack` y cae a silencio en `decay`. */
@@ -185,19 +230,38 @@ function gain(target: VoiceTarget, value = 1): GainNode {
   return node;
 }
 
-/** Modulación de amplitud: un oscilador lento que mueve la ganancia de `node` alrededor de su valor. */
-function wobble(target: VoiceTarget, param: AudioParam, when: number, end: number, rate: number, depth: number, type: OscillatorType = "sine"): void {
+/** Saturación suave con la curva de la cantidad dada. */
+function drive(target: VoiceTarget, amount: number): WaveShaperNode {
+  const shaper = target.context.createWaveShaper();
+  shaper.curve = softClipCurve(amount);
+  shaper.oversample = "2x";
+  return shaper;
+}
+
+/** Modulación de amplitud: un oscilador lento que mueve `param` alrededor de su valor. */
+function wobble(target: VoiceTarget, param: AudioParam, when: number, end: number, rate: number, depth: number, type: OscillatorType = "sine"): OscillatorNode {
   const lfo = oscillator(target, type, rate, when, end);
   const amount = gain(target, depth);
   lfo.connect(amount);
   amount.connect(param);
+  return lfo;
 }
 
 /**
  * Golpe grave con caída de tono. Lleva una capa en diente de sierra con paso
  * bajo, más corta: sus armónicos medios hacen que se oiga en un teléfono.
  */
-function thump(target: VoiceTarget, out: AudioNode, when: number, from: number, to: number, drop: number, peak: number, decay: number): void {
+function thump(
+  target: VoiceTarget,
+  out: AudioNode,
+  when: number,
+  from: number,
+  to: number,
+  drop: number,
+  peak: number,
+  decay: number,
+  harmonics = true,
+): void {
   const end = when + decay + 0.01;
   const osc = oscillator(target, "sine", from, when, end);
   osc.frequency.exponentialRampToValueAtTime(to, when + drop);
@@ -205,7 +269,7 @@ function thump(target: VoiceTarget, out: AudioNode, when: number, from: number, 
   attackDecay(amp.gain, when, 0.003, peak, decay);
   osc.connect(amp);
   amp.connect(out);
-  // Diente de sierra a la misma altura con paso bajo: armónicos de 2 a 15 veces la fundamental.
+  if (!harmonics) return;
   const harmonic = oscillator(target, "sawtooth", from, when, end);
   harmonic.frequency.exponentialRampToValueAtTime(to, when + drop);
   const harmonicLow = filter(target, "lowpass", HARMONIC_CUTOFF, 0.7, when);
@@ -214,21 +278,6 @@ function thump(target: VoiceTarget, out: AudioNode, when: number, from: number, 
   harmonic.connect(harmonicLow);
   harmonicLow.connect(harmonicAmp);
   harmonicAmp.connect(out);
-}
-
-/** Parciales que resuenan (placa, barra o bloque), con caídas más cortas cuanto más agudos. */
-function partials(target: VoiceTarget, out: AudioNode, when: number, base: number, ratios: readonly number[], peak: number, ring: number): void {
-  ratios.forEach((ratio, i) => {
-    const frequency = base * ratio;
-    if (frequency > target.context.sampleRate / 2.2) return;
-    const decay = ring / (1 + i * 0.6);
-    const osc = oscillator(target, "sine", frequency, when, when + decay + 0.01);
-    osc.detune.setValueAtTime((i % 2 === 0 ? 1 : -1) * 5, when);
-    const amp = gain(target, 0);
-    attackDecay(amp.gain, when, 0.002, peak / Math.pow(i + 1, 0.8), decay);
-    osc.connect(amp);
-    amp.connect(out);
-  });
 }
 
 /** Ráfaga de ruido filtrado. */
@@ -241,7 +290,7 @@ function noiseBurst(
   const end = when + options.attack + options.decay;
   const source = bufferSource(target, target.buffers.noise, when, end, options.offset ?? 0);
   const band = filter(target, options.type, options.from, options.q, when);
-  band.frequency.exponentialRampToValueAtTime(options.to, end);
+  band.frequency.exponentialRampToValueAtTime(Math.max(20, options.to), end);
   const amp = gain(target, 0);
   attackDecay(amp.gain, when, options.attack, options.peak, options.decay);
   source.connect(band);
@@ -249,99 +298,114 @@ function noiseBurst(
   amp.connect(out);
 }
 
-/** Desplazamiento determinista en los búferes para cada suceso (dos sucesos no suenan idénticos). */
-function offsetOf(event: SoundEvent): number {
-  let hash = 0;
-  for (const char of event.id) hash = (hash * 31 + char.charCodeAt(0)) % 9973;
-  return (hash / 9973) * NOISE_SECONDS;
+/** Generador con semilla a partir del id de un suceso y una sal. */
+function seeded(id: string, salt: number): () => number {
+  let seed = 7 + salt * 131;
+  for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) % 2147483647;
+  return parkMiller(seed);
+}
+
+/**
+ * Estruendo metálico: ruido en varias bandas estrechas a frecuencias
+ * inarmónicas con semilla (no forma acorde ni nota), con caída corta y algo de
+ * saturación. `decay` largo para los choques grandes.
+ */
+function metalCrash(target: VoiceTarget, out: AudioNode, when: number, random: () => number, peak: number, decay: number, bands: readonly [number, number], q: number): void {
+  const end = when + decay + 0.02;
+  const source = bufferSource(target, target.buffers.noise, when, end, random() * NOISE_SECONDS);
+  const amp = gain(target, 0);
+  attackDecay(amp.gain, when, 0.002, peak, decay);
+  amp.connect(out);
+  const [low, high] = bands;
+  for (let i = 0; i < 4; i += 1) {
+    const frequency = low * Math.pow(high / low, (i + random()) / 4);
+    const band = filter(target, "bandpass", frequency, q, when);
+    band.frequency.exponentialRampToValueAtTime(frequency * (0.75 + 0.1 * random()), end);
+    const bandAmp = gain(target, 0.9 - i * 0.15);
+    source.connect(band);
+    band.connect(bandAmp);
+    bandAmp.connect(amp);
+  }
 }
 
 /* Material del golpe. */
 
+interface MaterialSpec {
+  /** Centro del transitorio de ruido, en Hz. */
+  readonly transient: number;
+  /** Cuerpo grave (Hz) de un grupo de peso 1. */
+  readonly body: number;
+  /** Banda del «clunk» de medios, en Hz. */
+  readonly clunk: readonly [number, number];
+  /** Resonancia de las bandas del clunk (más alta, más metálica; siempre muy amortiguada). */
+  readonly q: number;
+  /** Caída del clunk, en segundos (por debajo de 0,25). */
+  readonly decay: number;
+  /** Saturación del golpe. */
+  readonly grit: number;
+}
+
+const MATERIALS: Readonly<Record<HitMaterial, MaterialSpec>> = {
+  wood: { transient: 1300, body: 100, clunk: [180, 480], q: 2.5, decay: 0.07, grit: 0.1 },
+  steel: { transient: 2400, body: 68, clunk: [520, 1500], q: 5.5, decay: 0.2, grit: 0.35 },
+  cartoon: { transient: 1700, body: 85, clunk: [150, 420], q: 1.5, decay: 0.06, grit: 0.6 },
+  synth: { transient: 1000, body: 60, clunk: [300, 1200], q: 9, decay: 0.13, grit: 0.5 },
+  plastic: { transient: 1100, body: 110, clunk: [350, 720], q: 3, decay: 0.06, grit: 0.05 },
+  iron: { transient: 1900, body: 55, clunk: [300, 1100], q: 4.5, decay: 0.2, grit: 0.65 },
+  rock: { transient: 800, body: 46, clunk: [120, 380], q: 1.2, decay: 0.16, grit: 0.55 },
+};
+
 /**
- * Golpe del material de la paleta. `scale` lo agranda (0,35 al cambiar de
- * acabado, 0,6 al asentarse, 1 al encajar, 2 en el impacto final) y alarga su
- * resonancia; `pitch` lo afina por grupo.
+ * Impacto del material de la paleta: transitorio de ruido muy corto, cuerpo
+ * grave con caída de tono y clunk de medios muy amortiguado, saturados. `mass`
+ * (0–2,5) lo hace más grave, más fuerte y más largo (ley de masa); `random`
+ * varía el cuerpo, los filtros y el nivel en cada golpe.
  */
-function hit(target: VoiceTarget, out: AudioNode, when: number, scale: number, pitch: number, offset: number): void {
-  const p = target.palette.pitch * pitch;
-  const s = scale;
-  const ring = Math.sqrt(s);
-  const recipes: Readonly<Record<HitMaterial, () => void>> = {
-    // Madera o resina: golpe corto y redondo, sin cola.
-    wood: () => {
-      thump(target, out, when, 190 * p, 115 * p, 0.03, 0.5 * s, 0.11);
-      partials(target, out, when, 240 * p, [1, 2.32, 3.9], 0.22 * s, 0.09 * ring);
-      noiseBurst(target, out, when, { type: "bandpass", from: 900, to: 600, q: 1.4, attack: 0.001, peak: 0.18 * s, decay: 0.025, offset });
-    },
-    // Acero pesado: cuerpo grave y placa que resuena largo.
-    steel: () => {
-      thump(target, out, when, 95 * p, 45 * p, 0.08, 0.55 * s, 0.3);
-      partials(target, out, when, 118 * p, [1, 2.76, 5.4, 8.93], 0.34 * s, 1.1 * ring);
-      noiseBurst(target, out, when, { type: "bandpass", from: 1300, to: 700, q: 2, attack: 0.001, peak: 0.12 * s, decay: 0.05, offset });
-    },
-    // Dibujos animados: mucha pegada, caída de tono rápida y seco; sin pitidos.
-    cartoon: () => {
-      thump(target, out, when, 175 * p, 45 * p, 0.05, 0.85 * s, 0.17);
-      const bonk = oscillator(target, "sine", 250 * p, when, when + 0.14);
-      bonk.frequency.exponentialRampToValueAtTime(115 * p, when + 0.1);
-      const bonkAmp = gain(target, 0);
-      attackDecay(bonkAmp.gain, when, 0.002, 0.28 * s, 0.12);
-      bonk.connect(bonkAmp);
-      bonkAmp.connect(out);
-      noiseBurst(target, out, when, { type: "lowpass", from: 1800, to: 500, q: 0.8, attack: 0.001, peak: 0.32 * s, decay: 0.045, offset });
-    },
-    // Sintético: seno con caída de tono y un cuadrado que pasa por un filtro resonante que se cierra.
-    synth: () => {
-      thump(target, out, when, 115 * p, 40 * p, 0.1, 0.6 * s, 0.3);
-      const end = when + 0.3 * ring;
-      const square = oscillator(target, "square", 110 * p, when, end);
-      const sweep = filter(target, "lowpass", 1500, 9, when);
-      sweep.frequency.exponentialRampToValueAtTime(170, end);
-      const squareAmp = gain(target, 0);
-      attackDecay(squareAmp.gain, when, 0.003, 0.14 * s, 0.28 * ring);
-      square.connect(sweep);
-      sweep.connect(squareAmp);
-      squareAmp.connect(out);
-      // Brillo digital controlado: un destello corto en registro medio.
-      const blip = oscillator(target, "triangle", 660 * p, when, when + 0.08);
-      blip.frequency.exponentialRampToValueAtTime(330 * p, when + 0.07);
-      const blipAmp = gain(target, 0);
-      attackDecay(blipAmp.gain, when, 0.002, 0.05 * s, 0.06);
-      blip.connect(blipAmp);
-      blipAmp.connect(out);
-    },
-    // Plástico hueco: «clac» de banda estrecha en registro medio y un cuerpo corto.
-    plastic: () => {
-      noiseBurst(target, out, when, { type: "bandpass", from: 520 * p, to: 480 * p, q: 5, attack: 0.001, peak: 0.8 * s, decay: 0.07, offset });
-      const knock = oscillator(target, "sine", 330 * p, when, when + 0.1);
-      knock.frequency.exponentialRampToValueAtTime(260 * p, when + 0.06);
-      const knockAmp = gain(target, 0);
-      attackDecay(knockAmp.gain, when, 0.001, 0.26 * s, 0.08);
-      knock.connect(knockAmp);
-      knockAmp.connect(out);
-      thump(target, out, when, 130 * p, 85 * p, 0.04, 0.25 * s, 0.08);
-    },
-    // Martillo sobre hierro: muy grave, golpe sucio y resonancia corta y oscura.
-    iron: () => {
-      thump(target, out, when, 72 * p, 34 * p, 0.1, 0.7 * s, 0.36);
-      partials(target, out, when, 88 * p, [1, 2.32, 4.25, 6.63], 0.24 * s, 0.55 * ring);
-      noiseBurst(target, out, when, { type: "lowpass", from: 1400, to: 300, q: 0.9, attack: 0.001, peak: 0.42 * s, decay: 0.12, offset });
-    },
-    // Roca: retumbo muy grave, ruido sordo que rueda y algún chispazo.
-    rock: () => {
-      thump(target, out, when, 56 * p, 28 * p, 0.15, 0.8 * s, 0.5);
-      noiseBurst(target, out, when, { type: "lowpass", from: 800, to: 150, q: 0.7, attack: 0.004, peak: 0.55 * s, decay: 0.45 * ring, offset });
-      const crackle = bufferSource(target, target.buffers.crackle, when, when + 0.35, offset);
-      const crackleBand = filter(target, "bandpass", 900, 0.8, when);
-      const crackleAmp = gain(target, 0);
-      attackDecay(crackleAmp.gain, when, 0.005, 0.5 * s, 0.3);
-      crackle.connect(crackleBand);
-      crackleBand.connect(crackleAmp);
-      crackleAmp.connect(out);
-    },
-  };
-  recipes[target.palette.hit]();
+function impactHit(target: VoiceTarget, out: AudioNode, when: number, mass: number, random: () => number): void {
+  const spec = MATERIALS[target.palette.hit];
+  const p = target.palette.pitch;
+  const m = Math.max(0.15, mass);
+  const level = Math.min(1.6, 0.35 + 0.5 * m) * (0.85 + 0.3 * random());
+  const shaper = drive(target, spec.grit);
+  const bus = gain(target, 1);
+  bus.connect(shaper);
+  shaper.connect(out);
+  // Transitorio duro.
+  noiseBurst(target, bus, when, {
+    type: "bandpass",
+    from: spec.transient * (0.85 + 0.3 * random()),
+    to: spec.transient * 0.6,
+    q: 1.2,
+    attack: 0.0007,
+    peak: 0.55 * level,
+    decay: 0.012,
+    offset: random() * NOISE_SECONDS,
+  });
+  // Cuerpo grave corto: más grave cuanto más masa. Sin capa armónica (sería una serie afinada):
+  // para el altavoz de un teléfono, un golpe sordo de ruido grave lo acompaña en medios-graves.
+  const body = (spec.body * p * (0.85 + 0.3 * random())) / (0.7 + 0.3 * Math.min(2, m));
+  thump(target, bus, when, body * 1.9, body, 0.05 + 0.02 * m, 0.7 * level, 0.1 + 0.08 * m, false);
+  noiseBurst(target, bus, when, {
+    type: "lowpass",
+    from: 520,
+    to: 160,
+    q: 0.8,
+    attack: 0.002,
+    peak: 0.5 * level,
+    decay: 0.07 + 0.05 * Math.min(2, m),
+    offset: random() * NOISE_SECONDS,
+  });
+  // Clunk metálico de medios.
+  metalCrash(target, bus, when, random, 0.8 * level, spec.decay * (0.8 + 0.2 * Math.min(2, m)), spec.clunk, spec.q);
+  if (target.palette.hit === "rock") {
+    const crackle = bufferSource(target, target.buffers.crackle, when, when + 0.3, random() * NOISE_SECONDS);
+    const crackleBand = filter(target, "bandpass", 900, 0.8, when);
+    const crackleAmp = gain(target, 0);
+    attackDecay(crackleAmp.gain, when, 0.004, 0.6 * level, 0.25);
+    crackle.connect(crackleBand);
+    crackleBand.connect(crackleAmp);
+    crackleAmp.connect(bus);
+  }
 }
 
 /* Texturas del movimiento. */
@@ -356,7 +420,7 @@ function motionLayer(target: VoiceTarget, out: AudioNode, layer: MotionLayer, wh
   attackHoldRelease(amp.gain, when, end, Math.min(0.12, duration * 0.3), peak, fadeOut);
   amp.connect(out);
   // En la ida el registro sube un poco (esfuerzo); en la vuelta baja.
-  const [rise, settle] = forward ? [1.25, 1.12] : [0.85, 0.8];
+  const [rise, settle] = forward ? [1.2, 1.1] : [0.85, 0.8];
   switch (layer.kind) {
     case "hydraulic": {
       const low = filter(target, "lowpass", 380 * p, 1.4, when);
@@ -422,12 +486,10 @@ function motionLayer(target: VoiceTarget, out: AudioNode, layer: MotionLayer, wh
     case "gears":
     case "ratchet":
     case "chain": {
+      // Ritmo constante (sin acelerar): engranaje grande y lento, trinquete de juguete o cadena irregular.
       const source = bufferSource(target, target.buffers.clicks, when, end, offset % 1);
-      // Engranaje lento (unos 7 dientes por segundo), trinquete de cuerda que acelera, o cadena irregular.
-      const [from, to, center, q] =
-        layer.kind === "gears" ? [0.32, 0.42, 420, 1.2] : layer.kind === "ratchet" ? [0.55, 0.95, 400, 2.5] : [0.45, 0.6, 1050, 3];
-      source.playbackRate.setValueAtTime(from, when);
-      source.playbackRate.linearRampToValueAtTime(forward ? to : from * 0.9, end);
+      const [rate, center, q] = layer.kind === "gears" ? [0.35, 420, 1.2] : layer.kind === "ratchet" ? [0.6, 400, 2.5] : [0.5, 1050, 3];
+      source.playbackRate.setValueAtTime(rate, when);
       const band = filter(target, "bandpass", center * p, q, when);
       source.connect(band);
       if (layer.kind === "chain") {
@@ -494,143 +556,271 @@ function motionLayer(target: VoiceTarget, out: AudioNode, layer: MotionLayer, wh
   }
 }
 
+/**
+ * Mecanismos pesados comunes a todos los acabados: placas de acero que se
+ * deslizan (ruido de banda estrecha grave que se arrastra) e hidráulica potente.
+ */
+function heavyMechanics(target: VoiceTarget, out: AudioNode, when: number, duration: number, forward: boolean, level: number, random: () => number): void {
+  const end = when + duration;
+  const p = target.palette.pitch;
+  // Placa que se desliza: dos bandas graves que se mueven en sentidos distintos.
+  const slide = bufferSource(target, target.buffers.noise, when, end, random() * NOISE_SECONDS);
+  const slideAmp = gain(target, 0);
+  attackHoldRelease(slideAmp.gain, when, end, Math.min(0.08, duration * 0.3), LEVEL.slide * level, Math.min(0.2, duration * 0.4));
+  for (const [from, to] of [
+    [210, 320],
+    [520, 380],
+  ] as const) {
+    const band = filter(target, "bandpass", from * p * (0.9 + 0.2 * random()), 5, when);
+    band.frequency.exponentialRampToValueAtTime((forward ? to : from) * p, end);
+    slide.connect(band);
+    band.connect(slideAmp);
+  }
+  const grind = gain(target, 1);
+  wobble(target, grind.gain, when, end, 4 + 4 * random(), 0.35, "triangle");
+  slideAmp.connect(grind);
+  grind.connect(out);
+  motionLayer(target, out, { kind: "hydraulic", level: LEVEL.hydraulic }, when, duration, forward, level, random() * NOISE_SECONDS);
+}
+
+/**
+ * Microgolpes del movimiento (cerrojos, dientes de engranajes grandes, piezas
+ * que topan): en instantes, registros y posiciones aleatorios con semilla,
+ * repartidos por todo el tramo, nunca en una serie que suba de tono.
+ */
+function microHits(target: VoiceTarget, when: number, duration: number, weight: number, pan: number, level: number, random: () => number): void {
+  const count = Math.max(1, Math.round(duration * MICRO_RATE * weight));
+  for (let i = 0; i < count; i += 1) {
+    const at = when + 0.03 + random() * Math.max(0, duration - 0.08);
+    const out = output(target, pan + (random() - 0.5) * 0.5, 0.25);
+    const scale = gain(target, LEVEL.micro * level * (0.5 + 0.5 * random()));
+    scale.connect(out);
+    impactHit(target, scale, at, 0.25 + 0.35 * random(), random);
+  }
+}
+
 /** Todas las capas de movimiento de la paleta. */
-function motion(target: VoiceTarget, out: AudioNode, when: number, duration: number, forward: boolean, level: number, offset: number): void {
+function paletteMotion(target: VoiceTarget, out: AudioNode, when: number, duration: number, forward: boolean, level: number, offset: number): void {
   for (const layer of target.palette.motion) motionLayer(target, out, layer, when, duration, forward, level, offset);
 }
 
 /* Voces de la partitura. */
 
 function launch(target: VoiceTarget, event: SoundEvent, when: number): void {
-  const out = output(target, 0, 0.35);
-  // Las piezas arrancan: las texturas de la paleta durante todo el tramo rápido.
-  motion(target, out, when, event.duration, true, 1.15, offsetOf(event));
-  // Cierre que se suelta.
-  hit(target, out, when, 0.5, 0.8, offsetOf(event));
-  // Barrido de aire grave que acompaña al giro de la cámara.
-  const air = target.context.createStereoPanner();
-  air.pan.setValueAtTime(-0.5, when);
-  air.pan.linearRampToValueAtTime(0.5, when + event.duration);
-  air.connect(out);
-  noiseBurst(target, air, when, { type: "lowpass", from: 220, to: 700, q: 0.8, attack: event.duration * 0.5, peak: 0.14, decay: event.duration * 0.5, offset: 0.3 });
+  const { palette } = target;
+  const random = seeded(event.id, 1);
+  const scale = palette.scale;
+  // Sub-golpe en el pecho: de 50 a 30 Hz.
+  const chest = output(target, 0, 0.9);
+  thump(target, chest, when, 50 * palette.pitch, 30, 0.3, LEVEL.launchSub * scale * Math.min(1.1, palette.sub), 0.8);
+  impactHit(target, chest, when, 1 * scale, random);
+  // Pegada en medios del sub-golpe (lo que se oye en un teléfono): la misma caída de tono, saturada y
+  // quedándose solo con la banda de 300 Hz a 1,2 kHz.
+  const punch = oscillator(target, "sawtooth", 50 * Math.max(0.85, palette.pitch), when, when + 0.75);
+  punch.frequency.exponentialRampToValueAtTime(30, when + 0.5);
+  const punchDrive = drive(target, 0.8);
+  const punchBand = filter(target, "bandpass", 650, 0.6, when);
+  const punchAmp = gain(target, 0);
+  attackDecay(punchAmp.gain, when, 0.004, LEVEL.launchPunch * scale, 0.7);
+  punch.connect(punchDrive);
+  punchDrive.connect(punchBand);
+  punchBand.connect(punchAmp);
+  punchAmp.connect(chest);
+  // Estruendo metálico ancho, a los dos lados, con su color.
+  for (const side of [-0.75, 0.75]) {
+    const wide = output(target, side, 0.8);
+    metalCrash(target, wide, when + (side > 0 ? 0.011 : 0), random, LEVEL.launchCrash * scale, 1.3, [260, 1700], 4);
+  }
+  // Toneladas que empiezan a moverse: texturas de la paleta y mecanismos pesados en todo el tramo rápido.
+  const beds = output(target, 0, 0.35);
+  paletteMotion(target, beds, when + 0.05, event.duration, true, LEVEL.motion, random() * NOISE_SECONDS);
+  heavyMechanics(target, beds, when + 0.05, event.duration, true, 0.4, random);
 }
 
 function pieces(target: VoiceTarget, event: SoundEvent, when: number): void {
-  const out = output(target, event.pan, 0.2);
-  motion(target, out, when, Math.max(0.25, event.duration), event.direction === 1, 0.5 + 0.5 * event.weight, offsetOf(event));
+  const random = seeded(event.id, 2);
+  const duration = Math.max(0.25, event.duration);
+  const level = (0.5 + 0.5 * event.weight) * event.intensity;
+  const out = output(target, event.pan, 0.25);
+  paletteMotion(target, out, when, duration, event.direction === 1, LEVEL.motion * level, random() * NOISE_SECONDS);
+  heavyMechanics(target, out, when, duration, event.direction === 1, level, random);
+  microHits(target, when, duration, event.weight, event.pan, level, random);
 }
 
 function lock(target: VoiceTarget, event: SoundEvent, when: number, scale: number): void {
-  const out = output(target, event.pan, 0.5);
-  hit(target, out, when, scale * (0.55 + 0.45 * event.weight), event.pitch, offsetOf(event));
+  const random = seeded(event.id, 3);
+  const out = output(target, event.pan, 0.45);
+  const amp = gain(target, LEVEL.lock * event.intensity);
+  amp.connect(out);
+  // Ley de masa: el grupo más pesado, más grave y más fuerte.
+  impactHit(target, amp, when, scale * (0.6 + 1.2 * event.weight) * event.pitch, random);
 }
 
 function rise(target: VoiceTarget, event: SoundEvent, when: number): void {
   const { palette } = target;
   const p = palette.pitch;
   const end = when + event.duration;
-  const out = output(target, 0, 0.5);
-  // Sierras graves que suben una octava y media con el filtro abriéndose hasta el medio.
-  const low = filter(target, "lowpass", 160, 3, when);
-  low.frequency.exponentialRampToValueAtTime(Math.min(1300, palette.cutoff), end);
-  const amp = gain(target, 0);
-  amp.gain.setValueAtTime(SILENT, when);
-  amp.gain.exponentialRampToValueAtTime(0.025, when + 0.1);
-  amp.gain.exponentialRampToValueAtTime(0.12, end - 0.03);
-  amp.gain.linearRampToValueAtTime(0, end);
-  for (const detune of [-12, 0, 12]) {
-    const osc = oscillator(target, "sawtooth", 55 * p, when, end);
+  const { input: out, send } = route(target, 0, 0.3);
+  // La pila de reverberación crece con la subida.
+  send.gain.setValueAtTime(0.3 * palette.room, when);
+  send.gain.linearRampToValueAtTime(1.4 * Math.max(0.4, palette.room), end);
+  // Ruido filtrado que sube.
+  const noise = bufferSource(target, target.buffers.noise, when, end, 0.6);
+  const band = filter(target, "bandpass", 250, 2.2, when);
+  band.frequency.exponentialRampToValueAtTime(Math.min(3000, palette.cutoff * 1.1), end);
+  const noiseAmp = gain(target, 0);
+  noiseAmp.gain.setValueAtTime(SILENT, when);
+  noiseAmp.gain.exponentialRampToValueAtTime(LEVEL.riseNoise * palette.scale, end - 0.02);
+  noiseAmp.gain.linearRampToValueAtTime(0, end);
+  noise.connect(band);
+  band.connect(noiseAmp);
+  noiseAmp.connect(out);
+  // Tono grave que se tensa: dos sierras desafinadas que suben un tono, con trémolo que acelera.
+  const low = filter(target, "lowpass", 220, 2.5, when);
+  low.frequency.exponentialRampToValueAtTime(1100, end);
+  const tension = gain(target, 1);
+  const lfo = wobble(target, tension.gain, when, end, 3, 0.35);
+  lfo.frequency.exponentialRampToValueAtTime(13, end);
+  const toneAmp = gain(target, 0);
+  toneAmp.gain.setValueAtTime(SILENT, when);
+  toneAmp.gain.exponentialRampToValueAtTime(LEVEL.riseTone * palette.scale, end - 0.02);
+  toneAmp.gain.linearRampToValueAtTime(0, end);
+  for (const detune of [-14, 14]) {
+    const osc = oscillator(target, "sawtooth", 49 * p, when, end);
     osc.detune.setValueAtTime(detune, when);
-    osc.frequency.exponentialRampToValueAtTime(155 * p, end);
+    osc.frequency.exponentialRampToValueAtTime(55 * p, end);
     osc.connect(low);
   }
-  low.connect(amp);
-  amp.connect(out);
+  low.connect(tension);
+  tension.connect(toneAmp);
+  toneAmp.connect(out);
   // Sub-grave que crece.
-  const sub = oscillator(target, "sine", 38 * p, when, end);
-  sub.frequency.exponentialRampToValueAtTime(52 * p, end);
+  const sub = oscillator(target, "sine", 36 * p, when, end);
+  sub.frequency.exponentialRampToValueAtTime(41 * p, end);
   const subAmp = gain(target, 0);
-  attackHoldRelease(subAmp.gain, when, end, event.duration * 0.6, 0.08 * palette.sub, 0.05);
+  attackHoldRelease(subAmp.gain, when, end, event.duration * 0.8, LEVEL.riseSub * palette.sub, 0.03);
   sub.connect(subAmp);
   subAmp.connect(out);
-  // La textura de la paleta, que crece hasta los ojos.
-  motion(target, out, when, event.duration, true, 0.7, 1.1);
 }
 
 function eyes(target: VoiceTarget, event: SoundEvent, when: number): void {
   const p = target.palette.pitch;
+  const end = when + Math.max(0.15, event.duration);
   const out = output(target, 0, 0.6);
-  // Encendido grave: una quinta que se abre desde abajo, con un poco de modulación.
-  for (const [frequency, level] of [
-    [110, 0.16],
-    [165, 0.09],
-    [220, 0.05],
-  ] as const) {
-    const osc = oscillator(target, "sine", frequency * 0.5 * p, when, when + event.duration);
-    osc.frequency.exponentialRampToValueAtTime(frequency * p, when + 0.18);
-    const amp = gain(target, 0);
-    attackDecay(amp.gain, when, 0.06, level, event.duration - 0.1);
-    osc.connect(amp);
-    amp.connect(out);
+  // Encendido oscuro: sierras graves que suben una octava a través de un filtro que se abre.
+  const sweep = filter(target, "lowpass", 140, 6, when);
+  sweep.frequency.exponentialRampToValueAtTime(1100, end);
+  const amp = gain(target, 0);
+  attackHoldRelease(amp.gain, when, end, 0.05, LEVEL.eyes * target.palette.scale, 0.03);
+  for (const detune of [-8, 8]) {
+    const osc = oscillator(target, "sawtooth", 41 * p, when, end);
+    osc.detune.setValueAtTime(detune, when);
+    osc.frequency.exponentialRampToValueAtTime(82 * p, end);
+    osc.connect(sweep);
   }
-  const hum = oscillator(target, "sawtooth", 55 * p, when, when + 0.5);
-  const humLow = filter(target, "lowpass", 900, 4, when);
-  humLow.frequency.exponentialRampToValueAtTime(200, when + 0.45);
-  const humAmp = gain(target, 0);
-  attackDecay(humAmp.gain, when, 0.01, 0.09, 0.42);
-  hum.connect(humLow);
-  humLow.connect(humAmp);
-  humAmp.connect(out);
+  sweep.connect(amp);
+  amp.connect(out);
+  thump(target, out, when, 70 * p, 40 * p, 0.1, 0.4, 0.3);
+}
+
+/** Silencio dramático: el cambio en curso y la cola de reverberación bajan a casi nada. */
+function hush(target: VoiceTarget, when: number): void {
+  for (const node of [target.dry, target.reverb, target.reverbReturn]) {
+    node.gain.cancelScheduledValues(when);
+    node.gain.setValueAtTime(node === target.reverbReturn ? REVERB_RETURN : 1, when);
+    node.gain.linearRampToValueAtTime(HUSH_LEVEL * (node === target.reverbReturn ? REVERB_RETURN : 1), when + HUSH_FADE);
+  }
+}
+
+/** Fin del silencio dramático (lo llama el encaje final, y la vuelta por si se invierte durante él). */
+function unhush(target: VoiceTarget, when: number): void {
+  for (const node of [target.dry, target.reverb, target.reverbReturn]) {
+    node.gain.cancelScheduledValues(when);
+    node.gain.setValueAtTime(node === target.reverbReturn ? REVERB_RETURN : 1, when);
+  }
 }
 
 function impact(target: VoiceTarget, event: SoundEvent, when: number): void {
-  const { palette, context } = target;
+  const { palette } = target;
   const p = palette.pitch;
+  const scale = palette.scale;
+  const random = seeded(event.id, 4);
+  unhush(target, when);
   const out = output(target, 0, 1);
-  // Bombo y sub-grave largo.
-  thump(target, out, when, 150 * p, 44 * p, 0.09, 1, 0.5);
-  thump(target, out, when, 52 * p, 30 * p, 0.6, 0.35 * palette.sub, 1);
-  // El material de la paleta en grande, saturado.
-  const crash = gain(target, 1);
-  const drive = context.createWaveShaper();
-  drive.curve = softClipCurve(palette.drive);
-  drive.oversample = "2x";
-  hit(target, crash, when, 1.9, 0.75, 0.7);
-  crash.connect(drive);
-  drive.connect(out);
-  // Crujido sordo.
-  noiseBurst(target, out, when, { type: "lowpass", from: 1200, to: 260, q: 0.9, attack: 0.002, peak: 0.45, decay: 0.6 });
-  noiseBurst(target, out, when + 0.02, { type: "lowpass", from: 500, to: 120, q: 0.7, attack: 0.02, peak: 0.12, decay: event.duration * 0.5, offset: 0.9 });
+  // Sub-golpe y bombo.
+  thump(target, out, when, 48 * p, 27, 0.5, LEVEL.braamSub * Math.min(1.15, palette.sub) * scale, 2);
+  thump(target, out, when, 140 * p, 45, 0.08, LEVEL.braamKick * scale, 0.5);
+  // «Braam»: pila de sierras graves desafinadas (fundamental, quinta y octava), a los dos lados, con
+  // un filtro que se abre de golpe y se va cerrando, muy saturada.
+  const length = event.duration * 0.85;
+  for (const side of [-0.7, 0.7]) {
+    const wide = output(target, side, 1);
+    const shaper = drive(target, Math.min(1, palette.drive + 0.45));
+    const brass = filter(target, "lowpass", 160, 1.5, when);
+    brass.frequency.exponentialRampToValueAtTime(2000, when + 0.09);
+    brass.frequency.exponentialRampToValueAtTime(900, when + 0.6);
+    brass.frequency.exponentialRampToValueAtTime(280, when + length);
+    // Gruñido de medios (300 Hz–1,5 kHz) de la pila saturada: lo que se oye en un teléfono.
+    const growl = filter(target, "bandpass", 700, 0.6, when);
+    const growlAmp = gain(target, BRAAM_GROWL);
+    shaper.connect(growl);
+    growl.connect(growlAmp);
+    const amp = gain(target, 0);
+    amp.gain.setValueAtTime(SILENT, when);
+    amp.gain.exponentialRampToValueAtTime(LEVEL.braam * scale, when + 0.03);
+    amp.gain.setValueAtTime(LEVEL.braam * scale, when + 0.5);
+    amp.gain.exponentialRampToValueAtTime(SILENT, when + length);
+    for (const [ratio, mix] of [
+      [1, 1],
+      [1.5, 0.55],
+      [2, 0.45],
+    ] as const) {
+      // Fundamental como mucho una cuarta por debajo de 55 Hz: más grave ya no se oye en un teléfono.
+      const osc = oscillator(target, "sawtooth", 55 * Math.max(0.85, p) * ratio, when, when + length);
+      osc.detune.setValueAtTime(side * 14 + (random() - 0.5) * 6, when);
+      const oscAmp = gain(target, mix);
+      osc.connect(oscAmp);
+      oscAmp.connect(shaper);
+    }
+    // Primero se satura la pila (más armónicos) y después la filtra el «metal» que se abre y se cierra.
+    shaper.connect(brass);
+    brass.connect(amp);
+    growlAmp.connect(amp);
+    amp.connect(wide);
+    // Choque metálico ancho.
+    metalCrash(target, wide, when + (side > 0 ? 0.013 : 0), random, LEVEL.braamCrash * scale, 1.4, [200, 1500], 3.5);
+  }
+  // El material del acabado, en grande.
+  impactHit(target, out, when, 2.5 * scale, random);
 }
 
 function release(target: VoiceTarget, event: SoundEvent, when: number): void {
-  const out = output(target, 0.1, 0.3);
-  // Escape grave y un cierre que se suelta.
+  unhush(target, when);
+  const random = seeded(event.id, 5);
+  const out = output(target, 0.1, 0.35);
+  // Escape grave y un cerrojo que se suelta.
   noiseBurst(target, out, when, { type: "bandpass", from: 700, to: 380, q: 1, attack: 0.01, peak: 0.24, decay: event.duration });
-  hit(target, out, when, 0.5, 1.1, offsetOf(event));
+  impactHit(target, out, when, 0.9, random);
 }
 
 function land(target: VoiceTarget, event: SoundEvent, when: number): void {
   const p = target.palette.pitch;
-  const out = output(target, 0, 0.4);
-  thump(target, out, when, 85 * p, 36 * p, 0.12, 0.9, 0.42);
-  thump(target, out, when + 0.11, 64 * p, 40 * p, 0.08, 0.35, 0.25);
-  hit(target, out, when, 0.8, 0.9, offsetOf(event));
+  const random = seeded(event.id, 6);
+  const out = output(target, 0, 0.5);
+  thump(target, out, when, 70 * p, 32 * p, 0.15, 0.9 * target.palette.sub, 0.6);
+  impactHit(target, out, when, 1.8 * target.palette.scale, random);
   noiseBurst(target, out, when + 0.05, { type: "lowpass", from: 600, to: 200, q: 0.6, attack: 0.02, peak: 0.12, decay: event.duration * 0.4, offset: 1.4 });
 }
 
 function fade(target: VoiceTarget, event: SoundEvent, when: number): void {
   const out = output(target, 0, 0.3);
-  // Movimiento reducido: dos notas suaves y graves, sin golpes.
-  const notes = event.direction === 1 ? [196, 294] : [294, 196];
-  notes.forEach((frequency, i) => {
-    const start = when + i * 0.09;
-    const osc = oscillator(target, "sine", frequency * target.palette.pitch, start, start + event.duration);
-    const amp = gain(target, 0);
-    attackDecay(amp.gain, start, 0.02, 0.14, event.duration - 0.05);
-    osc.connect(amp);
-    amp.connect(out);
-  });
+  // Movimiento reducido: un roce suave y grave, sin golpes.
+  noiseBurst(target, out, when, { type: "lowpass", from: 300, to: 900, q: 0.8, attack: 0.15, peak: 0.12, decay: event.duration - 0.15 });
+  const hum = oscillator(target, "sine", 55 * target.palette.pitch, when, when + event.duration);
+  const amp = gain(target, 0);
+  attackDecay(amp.gain, when, 0.1, 0.12, event.duration - 0.12);
+  hum.connect(amp);
+  amp.connect(out);
 }
 
 /** Hace sonar un suceso de la partitura en la hora de audio `when`. */
@@ -654,6 +844,9 @@ export function playEvent(target: VoiceTarget, event: SoundEvent, when: number):
     case "eyes":
       eyes(target, event, when);
       return;
+    case "hush":
+      hush(target, when);
+      return;
     case "impact":
       impact(target, event, when);
       return;
@@ -672,5 +865,5 @@ export function playEvent(target: VoiceTarget, event: SoundEvent, when: number):
 /** Cambio de acabado: un golpe corto con el material del acabado nuevo (anticipa su sonido). */
 export function playFinishChange(target: VoiceTarget, when: number): void {
   const out = output(target, 0, 0.4);
-  hit(target, out, when, 0.4, 1, 0.5);
+  impactHit(target, out, when, 0.8, seeded("finish", 7));
 }

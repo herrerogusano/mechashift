@@ -11,9 +11,12 @@ import {
   crosses,
   EYES_ON_PROGRESS,
   FADE_THRESHOLD,
+  HUSH_SECONDS,
   MIN_EVENT_GAP,
+  piecePan,
   reducedMotionScore,
   revertScore,
+  SLOW_MOTION_DUCK,
   START_EPSILON,
   transformScore,
   type SoundEvent,
@@ -327,6 +330,47 @@ function fakeEngine() {
   return { engine, context: () => context, created: () => created };
 }
 
+describe("estructura épica de la ida", () => {
+  const pans = CAR_RIG.parts.map((part) => piecePan(part.vehicle.position[0], part.robot.position[0]));
+  const score = transformScore(CAR, EPIC_RHYTHM, pans);
+
+  it("silencio dramático: el suceso `hush` llega 0,13 s antes del encaje final y los ojos terminan en él", () => {
+    const hush = score.find((e) => e.kind === "hush");
+    const eyes = score.find((e) => e.kind === "eyes");
+    expect(hush).toBeDefined();
+    expect(EPIC_RHYTHM.duration - forwardTime(hush?.threshold ?? 0)).toBeCloseTo(HUSH_SECONDS, 3);
+    expect(forwardTime(EYES_ON_PROGRESS) + (eyes?.duration ?? 0)).toBeCloseTo(forwardTime(hush?.threshold ?? 0), 6);
+    expect(score.at(-2)?.kind).toBe("hush");
+    expect(score.at(-1)?.kind).toBe("impact");
+  });
+
+  it("durante la cámara lenta el movimiento y los encajes bajan; antes, a pleno nivel", () => {
+    for (const event of score.filter((e) => e.kind === "servo" || e.kind === "clank")) {
+      const expected = event.threshold >= EPIC_RHYTHM.slowMotion.from ? SLOW_MOTION_DUCK : 1;
+      expect(event.intensity, event.id).toBe(expected);
+    }
+    expect(score.some((e) => e.intensity < 1)).toBe(true);
+  });
+
+  it("estéreo según la posición de las piezas: izquierda y derecha, dentro de ±0,85", () => {
+    const groups = score.filter((e) => e.kind === "servo" || e.kind === "clank");
+    expect(Math.min(...groups.map((e) => e.pan))).toBeLessThan(0);
+    expect(Math.max(...groups.map((e) => e.pan))).toBeGreaterThan(0);
+    for (const pan of pans) expect(Math.abs(pan)).toBeLessThanOrEqual(0.85);
+    expect(piecePan(-3, -3)).toBe(-0.85);
+    expect(piecePan(0, 0)).toBe(0);
+  });
+
+  it("el registro de los grupos no forma escala: no sube ni baja de forma monótona, y los grupos pesados son más graves", () => {
+    const clanks = score.filter((e) => e.kind === "clank");
+    const steps = clanks.slice(1).map((e, i) => Math.sign(e.pitch - (clanks[i]?.pitch ?? 0)));
+    expect(new Set(steps).size).toBeGreaterThan(1);
+    const heaviest = [...clanks].sort((a, b) => b.weight - a.weight)[0];
+    const lightest = [...clanks].sort((a, b) => a.weight - b.weight)[0];
+    expect(heaviest?.pitch ?? 0).toBeLessThan((lightest?.pitch ?? 0) * 1.15);
+  });
+});
+
 describe("paletas sonoras por acabado", () => {
   const palettes = FINISH_IDS.map((id) => FINISH_PALETTES[id]);
 
@@ -403,6 +447,47 @@ describe("motor de sonido", () => {
     engine.cut();
     expect(second.every((s) => s.stops.length === 2)).toBe(true);
     expect(first.every((s) => s.stops.length === 1)).toBe(true);
+  });
+
+  it("un encaje es un impacto, no una nota: un solo oscilador (el cuerpo grave), corto, y el resto ruido", () => {
+    const { engine, context } = fakeEngine();
+    engine.setEnabled(true);
+    const ctx = context();
+    if (!ctx) throw new Error("sin contexto");
+    for (const finish of FINISH_IDS) {
+      engine.setPalette(FINISH_PALETTES[finish]);
+      const before = ctx.sources.length;
+      const clank = transformScore(CAR).find((e) => e.kind === "clank");
+      if (!clank) throw new Error("sin encaje");
+      engine.play([clank]);
+      const created = ctx.sources.slice(before);
+      const oscillators = created.filter((s) => s.buffer === null);
+      expect(oscillators.length, finish).toBe(1);
+      for (const osc of oscillators) expect((osc.stops[0] ?? 0) - (osc.starts[0] ?? 0), finish).toBeLessThan(0.5);
+      expect(created.length - oscillators.length, `${finish}: capas de ruido`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("el silencio dramático baja el bus del cambio y la reverberación, y el encaje final los devuelve", () => {
+    const { engine, context } = fakeEngine();
+    engine.setEnabled(true);
+    const ctx = context();
+    if (!ctx) throw new Error("sin contexto");
+    const score = transformScore(CAR);
+    const hush = score.find((e) => e.kind === "hush");
+    const impact = score.find((e) => e.kind === "impact");
+    if (!hush || !impact) throw new Error("sin silencio o sin encaje final");
+    const before = ctx.params.length;
+    engine.play([hush]);
+    const ducked = ctx.params.filter((p) => p.events.some((e) => e.kind === "linear" && e.value <= 0.05));
+    expect(ducked.length).toBeGreaterThanOrEqual(3);
+    ctx.currentTime += 0.13;
+    engine.play([impact]);
+    for (const param of ducked) {
+      const last = param.events.filter((e) => e.kind === "set").at(-1);
+      expect(last?.value ?? 0).toBeGreaterThan(0.5);
+    }
+    expect(ctx.params.length).toBeGreaterThan(before);
   });
 
   it("la mezcla tiene limitador y recorte suave: la curva no pasa de ±1", () => {

@@ -14,6 +14,7 @@ import {
   type CSSProperties,
 } from "react";
 
+import { piecePan } from "@/lib/audio/cues";
 import { SoundDirector, type PlayedSoundEvent } from "@/lib/audio/director";
 import { SoundEngine } from "@/lib/audio/engine";
 import { paletteFor } from "@/lib/audio/timbre";
@@ -393,6 +394,7 @@ export function TransformStage() {
             direction: target === 1 ? 1 : -1,
             from: controller.progress,
             windows: rig.parts.map((part) => part.window),
+            pans: rig.parts.map((part) => piecePan(part.vehicle.position[0], part.robot.position[0])),
             reducedMotion: controller.reducedMotion,
           });
         },

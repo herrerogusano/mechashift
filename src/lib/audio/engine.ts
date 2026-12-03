@@ -11,7 +11,7 @@
  * de cada fotograma dibujado.
  */
 
-import { createMixer, type Mixer } from "./mixer";
+import { createMixer, REVERB_RETURN, type Mixer } from "./mixer";
 import type { SoundEvent } from "./cues";
 import { DEFAULT_PALETTE, type SoundPalette } from "./timbre";
 import { createVoiceBuffers, playEvent, playFinishChange, type VoiceBuffers, type VoiceTarget } from "./voices";
@@ -83,6 +83,13 @@ export class SoundEngine {
   /** Empieza el bus de un cambio nuevo; los sonidos del anterior siguen hasta apagarse solos. */
   beginSequence(): void {
     this.sequence = null;
+    // Si un cambio se invierte durante el silencio dramático, la reverberación vuelve a su nivel.
+    const context = this.context;
+    const returnGain = this.mixer?.reverbReturn.gain;
+    if (context && returnGain) {
+      returnGain.cancelScheduledValues(context.currentTime);
+      returnGain.setValueAtTime(REVERB_RETURN, context.currentTime);
+    }
   }
 
   /**
@@ -107,7 +114,7 @@ export class SoundEngine {
     const mixer = this.mixer;
     if (!this.enabledFlag || !context || !mixer) return;
     playFinishChange(
-      { context, dry: mixer.dry, reverb: mixer.reverb, buffers: this.voiceBuffers(context), palette: this.palette, sources: [] },
+      { context, dry: mixer.dry, reverb: mixer.reverb, reverbReturn: mixer.reverbReturn, buffers: this.voiceBuffers(context), palette: this.palette, sources: [] },
       context.currentTime + PLAY_LEAD,
     );
   }
@@ -169,6 +176,14 @@ export class SoundEngine {
       this.sequence = { dry, wet, sources: [] };
     }
     const sequence = this.sequence;
-    return { context, dry: sequence.dry, reverb: sequence.wet, buffers: this.voiceBuffers(context), palette: this.palette, sources: sequence.sources };
+    return {
+      context,
+      dry: sequence.dry,
+      reverb: sequence.wet,
+      reverbReturn: mixer.reverbReturn,
+      buffers: this.voiceBuffers(context),
+      palette: this.palette,
+      sources: sequence.sources,
+    };
   }
 }

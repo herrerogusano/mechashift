@@ -12,14 +12,17 @@
 import type { FinishId } from "@/lib/finishes/types";
 
 /**
- * Material del golpe de encaje (y del impacto final, a mayor escala):
- * - `wood`: madera o resina, seco y corto;
- * - `steel`: acero pesado, parciales de placa graves que resuenan;
- * - `cartoon`: golpe seco con mucha pegada y caída de tono rápida;
- * - `synth`: golpe sintético (seno con caída de tono y filtro resonante que se cierra);
- * - `plastic`: plástico hueco, «clac» de banda estrecha;
+ * Material del golpe de encaje (y de su color en el arranque y el encaje final).
+ * Ningún material está afinado: todos son impactos (transitorio de ruido, cuerpo
+ * grave con caída de tono y un «clunk» de medios con resonancias inarmónicas muy
+ * amortiguadas); el material cambia el carácter del ruido y la saturación:
+ * - `wood`: resina o madera dura, seco;
+ * - `steel`: acero pesado, clunk metálico denso;
+ * - `cartoon`: golpe seco con mucha pegada;
+ * - `synth`: impacto sintético filtrado;
+ * - `plastic`: plástico grueso, sordo;
  * - `iron`: martillo sobre hierro, grave y sucio;
- * - `rock`: retumbo de roca, sin resonancia metálica.
+ * - `rock`: roca, retumbo sordo con chispazos.
  */
 export type HitMaterial = "wood" | "steel" | "cartoon" | "synth" | "plastic" | "iron" | "rock";
 
@@ -29,8 +32,8 @@ export type HitMaterial = "wood" | "steel" | "cartoon" | "synth" | "plastic" | "
  * - `motor`: zumbido de motor grande con armónicos graves;
  * - `scrape`: roce metálico grave (ruido de banda estrecha que se mueve despacio);
  * - `air`: barrido de aire en graves y medios (ruido con paso bajo);
- * - `gears`: engranaje lento (chasquidos graves espaciados);
- * - `ratchet`: trinquete de cuerda de juguete (clacs huecos que aceleran);
+ * - `gears`: engranaje grande y lento (chasquidos graves espaciados, a ritmo constante);
+ * - `ratchet`: trinquete de cuerda de juguete (clacs huecos a ritmo constante, sin acelerar);
  * - `synth`: barrido de sintetizador analógico (sierra con filtro resonante) y pulso grave;
  * - `pneumatic`: silbido neumático grave;
  * - `chain`: cadena (traqueteo metálico irregular);
@@ -68,6 +71,11 @@ export interface SoundPalette {
   readonly drive: number;
   /** Multiplicador del sub-grave del arranque, la subida y el impacto. */
   readonly sub: number;
+  /**
+   * Escala épica del acabado sobre la estructura común (1 completa): el juguete y el cómic,
+   * algo más ligeros, pero sin perder el arranque, la subida ni el golpe final.
+   */
+  readonly scale: number;
 }
 
 export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
@@ -82,7 +90,8 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     room: 0.08,
     cutoff: 2200,
     drive: 0.1,
-    sub: 0.8,
+    sub: 0.9,
+    scale: 0.95,
   },
   // Acero pesado: resonancias de placa graves, motor grande, roce metálico y engranaje lento.
   "metalico-pulido": {
@@ -97,6 +106,7 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     cutoff: 2600,
     drive: 0.2,
     sub: 1,
+    scale: 1,
   },
   // Dibujos animados sin bromas: golpes secos con pegada y barridos de aire rápidos.
   comic: {
@@ -107,6 +117,7 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     cutoff: 2400,
     drive: 0.45,
     sub: 1,
+    scale: 0.85,
   },
   // Sintético: barridos de filtro analógico, pulsos graves y un brillo digital controlado.
   neon: {
@@ -117,6 +128,7 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     cutoff: 2800,
     drive: 0.25,
     sub: 1.1,
+    scale: 1,
   },
   // Plástico hueco y trinquete de cuerda, en registro medio, no agudo.
   juguete: {
@@ -128,7 +140,8 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     room: 0.12,
     cutoff: 2000,
     drive: 0.05,
-    sub: 0.6,
+    sub: 0.75,
+    scale: 0.8,
   },
   // Hidráulica pesada, silbido neumático grave, cadenas y martillo.
   industrial: {
@@ -143,6 +156,7 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     cutoff: 2200,
     drive: 0.5,
     sub: 1.15,
+    scale: 1,
   },
   // Retumbo muy grave, rugido de fuego y crepitar.
   infernal: {
@@ -153,6 +167,7 @@ export const FINISH_PALETTES: Readonly<Record<FinishId, SoundPalette>> = {
     cutoff: 1800,
     drive: 0.6,
     sub: 1.4,
+    scale: 1,
   },
 };
 

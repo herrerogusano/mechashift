@@ -27,10 +27,21 @@
  * real aunque haya pocos fotogramas (`enableRealTimeTicker`).
  */
 
-import { clamp01 } from "@/lib/math";
-import { EPIC_RHYTHM, unmap, type EpicRhythm } from "@/lib/rhythm/epic";
+import { clamp01, parkMiller } from "@/lib/math";
+import { EPIC_RHYTHM, remap, unmap, type EpicRhythm } from "@/lib/rhythm/epic";
 
-export type SoundKind = "launch" | "servo" | "clank" | "rise" | "eyes" | "impact" | "release" | "settle" | "land" | "fade";
+export type SoundKind =
+  | "launch"
+  | "servo"
+  | "clank"
+  | "rise"
+  | "eyes"
+  | "hush"
+  | "impact"
+  | "release"
+  | "settle"
+  | "land"
+  | "fade";
 
 /** Sentido del progreso: 1 en la ida (sube), -1 en la vuelta (baja). */
 export type SoundDirection = 1 | -1;
@@ -50,9 +61,37 @@ export interface SoundEvent {
   readonly pitch: number;
   /** Posición estéreo (-1 izquierda, 1 derecha). */
   readonly pan: number;
+  /**
+   * Nivel relativo del suceso (1 normal). Durante la cámara lenta el movimiento
+   * y los encajes bajan (`SLOW_MOTION_DUCK`) para que se note la tensión de la subida.
+   */
+  readonly intensity: number;
 }
 
 type Window = readonly [number, number];
+
+/**
+ * Silencio dramático antes del encaje final, en segundos: el suceso `hush`
+ * baja todo a casi silencio este tiempo antes de que el progreso llegue a 1.
+ */
+export const HUSH_SECONDS = 0.13;
+/** Nivel del movimiento y de los encajes durante la cámara lenta. */
+export const SLOW_MOTION_DUCK = 0.3;
+/** Desplazamiento lateral de una pieza (unidades del mundo) que se lleva al extremo del estéreo. */
+const PAN_REACH = 1.4;
+/** Apertura máxima del estéreo de una pieza (no del todo a un lado). */
+const PAN_LIMIT = 0.85;
+
+/**
+ * Posición estéreo de una pieza según su posición lateral en el vehículo y en
+ * el robot (media de las dos poses). Es una aproximación a su posición en
+ * pantalla: con la cámara de tres cuartos y en órbita, el lado de cada pieza
+ * se mantiene en buena parte de la ida.
+ */
+export function piecePan(vehicleX: number, robotX: number): number {
+  const x = (vehicleX + robotX) / 2;
+  return Math.max(-PAN_LIMIT, Math.min(PAN_LIMIT, (x / PAN_REACH) * PAN_LIMIT));
+}
 
 /**
  * Umbral del primer suceso de cada sentido: el progreso tiene que haberse
@@ -68,94 +107,144 @@ const MAX_SERVO_SECONDS = 1.1;
 export const EYES_ON_PROGRESS = EPIC_RHYTHM.slowMotion.to;
 /** Umbral del sonido del fundido con movimiento reducido: la pose cambia a mitad del fundido. */
 export const FADE_THRESHOLD = 0.5;
-/** Tonos y posiciones de los grupos, en ciclo. */
-const GROUP_PITCHES = [1, 1.12, 0.9, 1.25, 0.95, 1.06, 0.84] as const;
-const GROUP_PANS = [-0.35, 0.3, -0.15, 0.45, -0.45, 0.15, 0] as const;
+/**
+ * Posiciones estéreo de reserva, si no se dan las de las piezas. El «tono» de
+ * cada grupo no sigue un ciclo (formaría una melodía): es la masa del grupo
+ * con una pequeña variación con semilla (`massPitch`).
+ */
+const FALLBACK_PANS = [-0.35, 0.3, -0.15, 0.45, -0.45, 0.15, 0] as const;
+/** Variación aleatoria (con semilla) del registro de cada grupo, en ±. */
+const PITCH_SPREAD = 0.12;
 /** Duración de los sonidos sin tramo propio, en segundos. */
-const SHORT_SECONDS = { eyes: 1.2, impact: 2.6, release: 0.5, land: 1.4, fade: 0.8 } as const;
+const SHORT_SECONDS = { impact: 3.2, release: 0.5, land: 1.4, fade: 0.8 } as const;
 
-/** Grupo de piezas que suenan juntas: el primer umbral que se cruza y cuántas piezas lo forman. */
+/** Pieza para la partitura: su ventana y su posición estéreo. */
+interface Piece {
+  readonly threshold: number;
+  readonly motion: number;
+  readonly pan: number;
+}
+
+/** Grupo de piezas que suenan juntas: el primer umbral que se cruza, cuántas piezas y su posición media. */
 interface Group {
   readonly threshold: number;
   readonly count: number;
   /** Segundos que tardan las piezas del grupo en moverse (media). */
   readonly motion: number;
+  readonly pan: number;
 }
 
 /**
  * Agrupa umbrales (en el orden en que se cruzan) cuyo instante real queda a
  * menos de `MIN_EVENT_GAP` del primero del grupo.
  */
-function groupThresholds(
-  items: readonly { threshold: number; motion: number }[],
-  timeOf: (p: number) => number,
-): Group[] {
-  const groups: { threshold: number; time: number; motions: number[] }[] = [];
+function groupThresholds(items: readonly Piece[], timeOf: (p: number) => number): Group[] {
+  const groups: { threshold: number; time: number; members: Piece[] }[] = [];
   for (const item of items) {
     const time = timeOf(item.threshold);
     const last = groups.at(-1);
-    if (last && time - last.time < MIN_EVENT_GAP) last.motions.push(item.motion);
-    else groups.push({ threshold: item.threshold, time, motions: [item.motion] });
+    if (last && time - last.time < MIN_EVENT_GAP) last.members.push(item);
+    else groups.push({ threshold: item.threshold, time, members: [item] });
   }
   return groups.map((g) => ({
     threshold: g.threshold,
-    count: g.motions.length,
-    motion: g.motions.reduce((a, b) => a + b, 0) / g.motions.length,
+    count: g.members.length,
+    motion: g.members.reduce((a, b) => a + b.motion, 0) / g.members.length,
+    pan: g.members.reduce((a, b) => a + b.pan, 0) / g.members.length,
   }));
 }
 
-function groupEvents(kind: SoundKind, direction: SoundDirection, groups: readonly Group[]): SoundEvent[] {
+/**
+ * Registro de un grupo: más grave cuanto más pesado (más piezas), con una
+ * variación pequeña con semilla para que no se repita ni forme una escala.
+ */
+function massPitch(kind: SoundKind, index: number, weight: number): number {
+  let seed = 17;
+  for (const char of `${kind}-${index}`) seed = (seed * 31 + char.charCodeAt(0)) % 2147483647;
+  const jitter = parkMiller(seed)() * 2 - 1;
+  return (1.15 - 0.3 * weight) * (1 + PITCH_SPREAD * jitter);
+}
+
+function groupEvents(
+  kind: SoundKind,
+  direction: SoundDirection,
+  groups: readonly Group[],
+  intensityOf: (threshold: number) => number,
+): SoundEvent[] {
   const largest = Math.max(1, ...groups.map((g) => g.count));
-  return groups.map((group, i) => ({
-    id: `${kind}-${i + 1}`,
-    kind,
-    threshold: group.threshold,
-    direction,
-    duration: Math.min(MAX_SERVO_SECONDS, group.motion),
-    weight: 0.35 + 0.65 * (group.count / largest),
-    pitch: GROUP_PITCHES[i % GROUP_PITCHES.length] ?? 1,
-    pan: GROUP_PANS[i % GROUP_PANS.length] ?? 0,
-  }));
+  return groups.map((group, i) => {
+    const weight = 0.35 + 0.65 * (group.count / largest);
+    return {
+      id: `${kind}-${i + 1}`,
+      kind,
+      threshold: group.threshold,
+      direction,
+      duration: Math.min(MAX_SERVO_SECONDS, group.motion),
+      weight,
+      pitch: massPitch(kind, i, weight),
+      pan: group.pan,
+      intensity: intensityOf(group.threshold),
+    };
+  });
 }
 
 function single(kind: SoundKind, threshold: number, direction: SoundDirection, duration: number): SoundEvent {
-  return { id: kind, kind, threshold, direction, duration, weight: 1, pitch: 1, pan: 0 };
+  return { id: kind, kind, threshold, direction, duration, weight: 1, pitch: 1, pan: 0, intensity: 1 };
 }
 
-/** Partitura de la ida (vehículo → robot) para las ventanas de un rig. */
-export function transformScore(windows: readonly Window[], rhythm: EpicRhythm = EPIC_RHYTHM): SoundEvent[] {
+function pieces(windows: readonly Window[], pans: readonly number[] | undefined, threshold: (w: Window) => number, motion: (w: Window) => number): Piece[] {
+  return windows.map((w, i) => ({
+    threshold: threshold(w),
+    motion: motion(w),
+    pan: pans?.[i] ?? FALLBACK_PANS[i % FALLBACK_PANS.length] ?? 0,
+  }));
+}
+
+/**
+ * Partitura de la ida (vehículo → robot) para las ventanas de un rig. `pans`
+ * da la posición estéreo de cada pieza (`piecePan`), en el mismo orden.
+ */
+export function transformScore(
+  windows: readonly Window[],
+  rhythm: EpicRhythm = EPIC_RHYTHM,
+  pans?: readonly number[],
+): SoundEvent[] {
   const timeOf = (p: number) => unmap(p) * rhythm.duration;
   const motion = ([t0, t1]: Window) => timeOf(t1) - timeOf(t0);
-  const starts = [...windows]
-    .map((w) => ({ threshold: Math.max(START_EPSILON, w[0]), motion: motion(w) }))
-    .sort((a, b) => a.threshold - b.threshold);
-  const ends = [...windows].map((w) => ({ threshold: w[1], motion: motion(w) })).sort((a, b) => a.threshold - b.threshold);
   const slow = rhythm.slowMotion;
+  // Durante la cámara lenta, el movimiento y los encajes bajan para que se oiga la subida.
+  const intensityOf = (p: number) => (p >= slow.from ? SLOW_MOTION_DUCK : 1);
+  const starts = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), motion).sort((a, b) => a.threshold - b.threshold);
+  const ends = pieces(windows, pans, (w) => w[1], motion).sort((a, b) => a.threshold - b.threshold);
+  // Silencio dramático: `HUSH_SECONDS` antes de llegar a 1.
+  const hush = remap(1 - HUSH_SECONDS / rhythm.duration);
   return [
     single("launch", START_EPSILON, 1, timeOf(slow.from)),
-    ...groupEvents("servo", 1, groupThresholds(starts, timeOf)),
-    ...groupEvents("clank", 1, groupThresholds(ends, timeOf)),
+    ...groupEvents("servo", 1, groupThresholds(starts, timeOf), intensityOf),
+    ...groupEvents("clank", 1, groupThresholds(ends, timeOf), intensityOf),
     single("rise", slow.from, 1, timeOf(slow.to) - timeOf(slow.from)),
-    single("eyes", EYES_ON_PROGRESS, 1, SHORT_SECONDS.eyes),
+    single("eyes", EYES_ON_PROGRESS, 1, timeOf(hush) - timeOf(EYES_ON_PROGRESS)),
+    single("hush", hush, 1, HUSH_SECONDS),
     single("impact", 1, 1, SHORT_SECONDS.impact),
   ].sort(byCrossing);
 }
 
 /** Partitura de la vuelta (robot → vehículo): lineal, `durationBack` segundos de 1 a 0. */
-export function revertScore(windows: readonly Window[], rhythm: EpicRhythm = EPIC_RHYTHM): SoundEvent[] {
+export function revertScore(
+  windows: readonly Window[],
+  rhythm: EpicRhythm = EPIC_RHYTHM,
+  pans?: readonly number[],
+): SoundEvent[] {
   const timeOf = (p: number) => (1 - p) * rhythm.durationBack;
   const motion = ([t0, t1]: Window) => (t1 - t0) * rhythm.durationBack;
+  const full = () => 1;
   // Al bajar, una pieza arranca al cruzar el fin de su ventana y llega al cruzar el inicio.
-  const starts = [...windows]
-    .map((w) => ({ threshold: Math.min(1 - START_EPSILON, w[1]), motion: motion(w) }))
-    .sort((a, b) => b.threshold - a.threshold);
-  const ends = [...windows]
-    .map((w) => ({ threshold: Math.max(START_EPSILON, w[0]), motion: motion(w) }))
-    .sort((a, b) => b.threshold - a.threshold);
+  const starts = pieces(windows, pans, (w) => Math.min(1 - START_EPSILON, w[1]), motion).sort((a, b) => b.threshold - a.threshold);
+  const ends = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), motion).sort((a, b) => b.threshold - a.threshold);
   return [
     single("release", 1 - START_EPSILON, -1, SHORT_SECONDS.release),
-    ...groupEvents("servo", -1, groupThresholds(starts, timeOf)),
-    ...groupEvents("settle", -1, groupThresholds(ends, timeOf)),
+    ...groupEvents("servo", -1, groupThresholds(starts, timeOf), full),
+    ...groupEvents("settle", -1, groupThresholds(ends, timeOf), full),
     single("land", 0, -1, SHORT_SECONDS.land),
   ].sort(byCrossing);
 }

@@ -53,6 +53,8 @@ function startFrame(): number {
 }
 /** Hora fija del reloj de la página al cargar. */
 const CLOCK_START = Date.UTC(2026, 0, 1);
+/** Adelanto con el que se detiene el reloj tras instalarlo (antes de cargar la página). */
+const PAUSE_MARGIN_MS = 10_000;
 /** Fotogramas como mucho hasta que la escena está lista. */
 const MAX_LOAD_FRAMES = 3000;
 /**
@@ -65,8 +67,9 @@ const MAX_LARGE_CHANGES_PER_SECOND = 2;
  * Cambios grandes por segundo en la peor de las nueve zonas (cada una del orden
  * del área mínima de WCAG). WCAG 2.3.1 admite 3 destellos (6 cambios). Con la
  * referencia, 4 en escritorio y móvil (y de 4 a 6 en móvil según el ángulo de
- * partida de la cámara); con la corrección, 2 en los dos y en todos los ángulos
- * medidos. El límite deja un cambio de margen y falla con la referencia.
+ * partida de la cámara); con la corrección, 2 en escritorio y 2 o 3 en móvil
+ * según el ángulo de partida (3 en el CI). El límite falla con la referencia,
+ * pero en móvil no deja margen.
  */
 const MAX_ZONE_CHANGES_PER_SECOND = 3;
 /**
@@ -128,7 +131,8 @@ async function measureTransformation(page: Page, testInfo: TestInfo, label: stri
   // ida: con el reloj en marcha durante la carga, el ángulo de partida (y con él la trayectoria
   // de la cámara épica) dependía de lo que tardara la máquina en cargar, y la medida variaba.
   await page.clock.install({ time: CLOCK_START });
-  await page.clock.pauseAt(CLOCK_START + FRAME_MS);
+  // Con margen: entre `install` y `pauseAt` el reloj corre, y pausar en el pasado falla.
+  await page.clock.pauseAt(CLOCK_START + PAUSE_MARGIN_MS);
   await page.goto("/?finish=neon");
   const scene = page.getByTestId("scene");
   let loadFrames = 0;

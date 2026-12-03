@@ -128,6 +128,7 @@ async function main(): Promise<void> {
           interface OfflineModule {
             renderCycle(options: {
               windows: Windows;
+              pans: number[];
               palette: unknown;
               sampleRate: number;
               fps: number;
@@ -138,16 +139,22 @@ async function main(): Promise<void> {
           interface PaletteModule {
             paletteFor(id: string): unknown;
           }
-          type RigModule = Record<string, { parts: { window: [number, number] }[] }>;
+          type Pose = { position: [number, number, number] };
+          type RigModule = Record<string, { parts: { window: [number, number]; vehicle: Pose; robot: Pose }[] }>;
+          interface CuesModule {
+            piecePan(vehicleX: number, robotX: number): number;
+          }
           // Módulos que sirve el script (rutas del navegador, no de Node).
           const load = (path: string) => import(path) as Promise<unknown>;
           const offline = (await load("/src/lib/audio/offline.ts")) as OfflineModule;
           const palettes = (await load("/src/lib/audio/timbre.ts")) as PaletteModule;
           const rigFile = { CAR_RIG: "car", BIKE_RIG: "bike", TRUCK_RIG: "truck", JET_RIG: "jet" }[take.rig];
+          const cues = (await load("/src/lib/audio/cues.ts")) as CuesModule;
           const rig = ((await load(`/src/lib/rigs/${rigFile}.ts`)) as RigModule)[take.rig];
           if (!rig) throw new Error(`Rig desconocido: ${take.rig}`);
           const rendered = await offline.renderCycle({
             windows: rig.parts.map((part) => part.window),
+            pans: rig.parts.map((part) => cues.piecePan(part.vehicle.position[0], part.robot.position[0])),
             palette: palettes.paletteFor(take.finish),
             sampleRate,
             fps,

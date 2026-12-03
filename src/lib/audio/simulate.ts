@@ -27,6 +27,8 @@ export interface CycleOptions {
   readonly fps: number;
   /** Segundos en reposo como robot antes de volver. */
   readonly hold: number;
+  /** Posición estéreo de cada pieza. */
+  readonly pans?: readonly number[];
   readonly rhythm?: EpicRhythm;
 }
 
@@ -76,11 +78,11 @@ export function simulateCycle(windows: readonly Window[], options: CycleOptions)
   const rhythm = options.rhythm ?? EPIC_RHYTHM;
   const tracker = new SoundEventTracker();
   const events: SimulatedEvent[] = [];
-  const forwardEnd = run(tracker, transformScore(windows, rhythm), 0, 0, rhythm.duration, options.fps, (t) => forwardProgress(t, rhythm), events);
+  const forwardEnd = run(tracker, transformScore(windows, rhythm, options.pans), 0, 0, rhythm.duration, options.fps, (t) => forwardProgress(t, rhythm), events);
   const revertAt = forwardEnd + options.hold;
   const end = run(
     tracker,
-    revertScore(windows, rhythm),
+    revertScore(windows, rhythm, options.pans),
     1,
     revertAt,
     rhythm.durationBack,

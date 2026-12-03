@@ -48,7 +48,8 @@ const SCAN_TRAVEL = 4.6;
  *   anillo y de los brillos del suelo;
  * - el suelo, muy pulido, reflejaba las dos luces puntuales en manchas enormes que barrían la
  *   pantalla al pasar la cámara a ras de suelo;
- * - la chapa y los cristales, muy pulidos, daban brillos de un solo fotograma al girar las caras;
+ * - un destello de un solo fotograma hacia 1,17 s (móvil, arriba a la izquierda), que se fue al
+ *   cambiar a la vez el resplandor y la rugosidad de la chapa y los cristales (ver abajo);
  * - la rejilla se desplazaba en otra dirección que el giro de la cámara (dos flujos a la vez) y
  *   el anillo del suelo pulsaba;
  * - el destello blanco al encajar, sobre una escena casi negra, era el mayor salto de brillo.
@@ -56,16 +57,17 @@ const SCAN_TRAVEL = 4.6;
  * de la pantalla durante la cámara lenta (el pecho del robot) subían y bajaban de un fotograma a
  * otro, sobre todo en móvil, donde el resplandor se calcula a media resolución (de 4 a 6 cambios
  * por segundo en la zona central según el ángulo de partida de la cámara). Un resplandor más
- * suave y más ancho (intensidad 0,4, radio 0,8) lo deja en 2 desde cualquiera de los ángulos
- * medidos. Se conserva el carácter (aristas de luz, resplandor, rejilla, anillos y una estela
+ * suave y más ancho (intensidad 0,4, radio 0,8) lo deja en 2 o 3 según el ángulo de partida
+ * (3 en el CI, en móvil). Se conserva el carácter (aristas de luz, resplandor, rejilla, anillos y una estela
  * corta) y se calma lo que se mueve o parpadea a la vez que la cámara.
  */
 
 /**
- * Rugosidad de la chapa y de los cristales (referencia: 0,35 y 0,1). Muy pulidos,
- * reflejaban las luces puntuales en brillos que aparecen y desaparecen según el
- * ángulo de cada cara: un cristal que gira daba un destello de un solo fotograma
- * y el pecho del robot se encendía y apagaba con la cámara lenta.
+ * Rugosidad de la chapa y de los cristales (referencia: 0,35 y 0,1). Se subió a la
+ * vez que se cambiaba el resplandor, al quitar el destello de un fotograma hacia
+ * 1,17 s. La medida no atribuye ese destello a la rugosidad: con el resplandor
+ * nuevo, volver a la rugosidad de la referencia no lo reproduce (06b-r2). Se
+ * mantiene porque deja la chapa menos espejada sin empeorar la medida.
  */
 export const PANEL_ROUGHNESS = 0.6;
 export const GLASS_ROUGHNESS = 0.45;

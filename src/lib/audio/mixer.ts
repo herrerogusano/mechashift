@@ -12,10 +12,10 @@
 import { parkMiller } from "@/lib/math";
 
 /** Volumen general por defecto (tras el limitador). */
-export const DEFAULT_VOLUME = 0.7;
+export const DEFAULT_VOLUME = 0.55;
 /** Duración del impulso de la reverberación (s), tiempo de caída a -60 dB (s) y semilla. */
-const IMPULSE_SECONDS = 2.8;
-const IMPULSE_RT60 = 2.2;
+const IMPULSE_SECONDS = 3.4;
+const IMPULSE_RT60 = 2.7;
 const IMPULSE_SEED = 9029;
 /** Reflexiones tempranas del impulso: retardo (s) y nivel. */
 const EARLY_REFLECTIONS: readonly (readonly [number, number])[] = [
@@ -26,23 +26,25 @@ const EARLY_REFLECTIONS: readonly (readonly [number, number])[] = [
   [0.063, 0.18],
 ];
 /** Nivel del retorno de la reverberación. */
-const REVERB_RETURN = 0.55;
+export const REVERB_RETURN = 0.55;
 /** Compresor de la mezcla: une las capas sin aplastar los golpes. */
-const COMPRESSOR = { threshold: -16, knee: 10, ratio: 3, attack: 0.004, release: 0.22 } as const;
+const COMPRESSOR = { threshold: -18, knee: 8, ratio: 2.5, attack: 0.012, release: 0.3 } as const;
 /** Ganancia tras el compresor. */
-const MAKEUP_GAIN = 1.25;
-/** Tono general: estante de graves (cuerpo) y de agudos (menos brillo), en Hz y dB. */
-const TONE = { bodyHz: 140, bodyDb: 1, airHz: 2500, airDb: -5 } as const;
+const MAKEUP_GAIN = 0.7;
+/** Tono general: estante de graves (cuerpo), presencia en medios y estante de agudos (menos brillo), en Hz y dB. */
+const TONE = { bodyHz: 140, bodyDb: 1, presenceHz: 800, presenceDb: 4, airHz: 2500, airDb: -4 } as const;
 /** Limitador: compresor muy rápido y de razón alta justo por debajo de 0 dBFS. */
-const LIMITER = { threshold: -2, knee: 0, ratio: 20, attack: 0.001, release: 0.08 } as const;
+const LIMITER = { threshold: -1.5, knee: 0, ratio: 20, attack: 0.001, release: 0.12 } as const;
 
 export interface Mixer {
   /** Entrada seca (directa al compresor). */
-  readonly dry: AudioNode;
+  readonly dry: GainNode;
   /** Envío a la reverberación. */
-  readonly reverb: AudioNode;
+  readonly reverb: GainNode;
   /** Volumen general. */
   readonly volume: GainNode;
+  /** Retorno de la reverberación (el silencio dramático lo baja y el encaje final lo restituye). */
+  readonly reverbReturn: GainNode;
   dispose(): void;
 }
 
@@ -122,12 +124,19 @@ export function createMixer(context: BaseAudioContext, volumeLevel: number = DEF
   air.type = "highshelf";
   air.frequency.value = TONE.airHz;
   air.gain.value = TONE.airDb;
+  // Presencia en medios: lo que da un altavoz de teléfono.
+  const presence = context.createBiquadFilter();
+  presence.type = "peaking";
+  presence.frequency.value = TONE.presenceHz;
+  presence.Q.value = 0.7;
+  presence.gain.value = TONE.presenceDb;
 
   send.connect(convolver);
   convolver.connect(wet);
   dry.connect(body);
   wet.connect(body);
-  body.connect(air);
+  body.connect(presence);
+  presence.connect(air);
   air.connect(compressor);
   compressor.connect(makeup);
   makeup.connect(limiter);
@@ -138,9 +147,10 @@ export function createMixer(context: BaseAudioContext, volumeLevel: number = DEF
   return {
     dry,
     reverb: send,
+    reverbReturn: wet,
     volume,
     dispose() {
-      for (const node of [dry, send, convolver, wet, body, air, compressor, makeup, limiter, clip, volume]) node.disconnect();
+      for (const node of [dry, send, convolver, wet, body, presence, air, compressor, makeup, limiter, clip, volume]) node.disconnect();
     },
   };
 }
