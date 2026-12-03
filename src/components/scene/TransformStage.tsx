@@ -56,6 +56,7 @@ import {
   useCompactLayout,
   useDebugFlag,
   useFinishParam,
+  useLensDisabledParam,
   useQualityParam,
   useReducedMotion,
   useVehicleParam,
@@ -179,6 +180,7 @@ export function TransformStage() {
   const finishParam = useFinishParam();
   const vehicleParam = useVehicleParam();
   const qualityParam = useQualityParam();
+  const lensDisabled = useLensDisabledParam();
   const compact = useCompactLayout();
 
   // El acabado inicial sale de `?finish=` (un id desconocido cae en el de por defecto);
@@ -609,7 +611,7 @@ export function TransformStage() {
               debug={debug}
               showAxes={showAxes}
               reducedMotion={reducedMotion}
-              safeArea={compact ? safeArea : null}
+              safeArea={compact && !(debug && lensDisabled) ? safeArea : null}
               onReady={handleReady}
               onProgressFrame={handleProgressFrame}
               onGpuInfo={debug ? handleGpuInfo : undefined}

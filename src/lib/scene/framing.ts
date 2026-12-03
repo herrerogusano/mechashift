@@ -104,18 +104,20 @@ export interface SafeArea {
 }
 
 /**
- * Ajuste de la proyección: `zoom` (menor que 1 aleja la imagen) y `shift`,
+ * Ajuste de la proyección: `zoom` (menor que 1 aleja la imagen), `shift`,
  * desplazamiento vertical de la imagen hacia arriba como fracción del alto del
- * lienzo (es el `offsetY` de `PerspectiveCamera.setViewOffset` con un alto
- * total de 1).
+ * lienzo, y `shiftX`, desplazamiento horizontal hacia la izquierda como
+ * fracción del ancho. Solo escala y desplaza la imagen: no cambia su
+ * proporción.
  */
 export interface Lens {
   readonly zoom: number;
   readonly shift: number;
+  readonly shiftX: number;
 }
 
 /** Sin ajuste: la proyección del diseño (escritorio). */
-export const NEUTRAL_LENS: Lens = { zoom: 1, shift: 0 };
+export const NEUTRAL_LENS: Lens = { zoom: 1, shift: 0, shiftX: 0 };
 
 /**
  * Extremos de la caja del rig proyectada en coordenadas normalizadas de
@@ -134,10 +136,11 @@ export const MAX_LENS_ZOOM = 1;
 /**
  * Lente que encaja unos extremos en la zona visible: el zoom más grande (como
  * mucho `maxZoom`) con el que caben a lo alto y a lo ancho, y el
- * desplazamiento que los centra en vertical dentro de la zona. Con datos no
- * válidos devuelve la lente neutra.
+ * desplazamiento que los centra en la zona. Con datos no válidos devuelve la
+ * lente neutra.
  *
- * Con la lente, un punto en `y` (NDC) pasa a `zoom · y + 2 · shift`.
+ * Con la lente, un punto en `(x, y)` (NDC) pasa a
+ * `(zoom · x − 2 · shiftX, zoom · y + 2 · shift)`.
  */
 export function fitLens(extents: NdcExtents, safe: SafeArea, maxZoom: number = MAX_LENS_ZOOM): Lens {
   const { minX, maxX, minY, maxY } = extents;
@@ -148,18 +151,19 @@ export function fitLens(extents: NdcExtents, safe: SafeArea, maxZoom: number = M
   const yTop = 1 - 2 * safe.top;
   const yBottom = 1 - 2 * safe.bottom;
   const xLimit = 1 - 2 * Math.min(Math.max(safe.side, 0), 0.45);
-  const halfWidth = Math.max(maxX, -minX);
   const zoomY = (yTop - yBottom) / (maxY - minY);
-  const zoomX = halfWidth > 0 ? xLimit / halfWidth : maxZoom;
+  const zoomX = (2 * xLimit) / (maxX - minX);
   const zoom = Math.min(maxZoom, zoomY, zoomX);
   const shift = ((yTop + yBottom) / 2 - (zoom * (maxY + minY)) / 2) / 2;
-  return { zoom, shift };
+  const shiftX = (zoom * (maxX + minX)) / 4;
+  return { zoom, shift, shiftX };
 }
 
 /** Lente intermedia entre la de vehículo (`t = 0`) y la de robot (`t = 1`). */
 export function mixLens(a: Lens, b: Lens, t: number): Lens {
   // Con esta forma, `t = 0` y `t = 1` dan exactamente `a` y `b`.
-  return { zoom: a.zoom * (1 - t) + b.zoom * t, shift: a.shift * (1 - t) + b.shift * t };
+  const mix = (x: number, y: number) => x * (1 - t) + y * t;
+  return { zoom: mix(a.zoom, b.zoom), shift: mix(a.shift, b.shift), shiftX: mix(a.shiftX, b.shiftX) };
 }
 
 /** Une los extremos de varias proyecciones. */
@@ -171,18 +175,6 @@ export function unionExtents(list: readonly NdcExtents[]): NdcExtents | null {
     minY: Math.min(...list.map((e) => e.minY)),
     maxY: Math.max(...list.map((e) => e.maxY)),
   };
-}
-
-/** Acimuts con los que se mide el rig para la lente (el giro automático los recorre todos). */
-export const LENS_AZIMUTH_STEPS = 16;
-
-/** La misma cámara girada alrededor del eje vertical de su punto de mira, en `steps` acimuts. */
-export function aroundTarget(pose: OrbitPose, steps: number = LENS_AZIMUTH_STEPS): OrbitPose[] {
-  const off = subVec3(pose.position, pose.target);
-  return Array.from({ length: steps }, (_, i) => ({
-    target: pose.target,
-    position: addVec3(pose.target, rotateY(off, (i / steps) * Math.PI * 2)),
-  }));
 }
 
 /**
@@ -211,21 +203,13 @@ export function clampToOrbit(pose: OrbitPose): OrbitPose {
 }
 
 /**
- * Cámaras con las que se ve el rig en reposo, para calcular la lente (todas
- * con los límites de la órbita, `clampToOrbit`):
- * - vehículo: la inicial y la que deja la vuelta desde el plano final épico
- *   (más cerca que la inicial);
- * - robot: el plano final épico (`epicEnd`) y el encuadre de robot sin
- *   trayectoria épica (movimiento reducido).
- * Cada una en todos los acimuts, porque la cámara gira sola en reposo.
+ * Cámaras de la vista por defecto, para las que se calcula la lente (con los
+ * límites de la órbita, `clampToOrbit`): la inicial para el vehículo y el
+ * plano final épico (`epicEnd`) para el robot. Decisión del responsable del
+ * proyecto: el rig se ve grande en la vista por defecto; si el usuario gira la
+ * cámara (o la gira el giro automático), el camión o el caza de costado pueden
+ * salirse un poco por los lados.
  */
 export function lensCameraPoses(epicEnd: OrbitPose): { vehicle: OrbitPose[]; robot: OrbitPose[] } {
-  const initial = clampToOrbit(initialCamera());
-  const robotEnd = clampToOrbit(epicEnd);
-  const afterRevert = clampToOrbit(framingStep(robotEnd, -1, false));
-  const reducedRobot = clampToOrbit(framingStep(initial, 1, false));
-  return {
-    vehicle: [...aroundTarget(initial), ...aroundTarget(afterRevert)],
-    robot: [...aroundTarget(robotEnd), ...aroundTarget(reducedRobot)],
-  };
+  return { vehicle: [clampToOrbit(initialCamera())], robot: [clampToOrbit(epicEnd)] };
 }

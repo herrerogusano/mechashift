@@ -180,7 +180,8 @@ describe("director de la escena: lente en pantallas compactas", () => {
   /** Pixel 7 en vertical: telemetría hasta el 13 % y barra desde el 80 %. */
   const PHONE_ASPECT = 412 / 839;
   const PHONE_SAFE: SafeArea = { top: 0.13, bottom: 0.8, side: 0.025 };
-  const EPS = 1e-6;
+  /** Tolerancia del encaje (fracción del lienzo): la órbita ajusta la cámara en el fotograma en unas cienmilésimas. */
+  const EPS = 1e-4;
   const STYLE: GeometryStyle = { rounded: false, bevel: 0, bevelSegments: 1, cylinderSegments: 8 };
 
   /** Grupo del rig como `RigModel`: un grupo por pieza con sus mallas. */
@@ -239,6 +240,20 @@ describe("director de la escena: lente en pantallas compactas", () => {
     return { controller, director, camera, frame, cleanUp };
   }
 
+  /** Pixel 7 con la barra del navegador visible (60 px menos) y el Pixel 7 apaisado. */
+  const RESIZED_ASPECT = 412 / 779;
+  const LANDSCAPE_ASPECT = 863 / 360;
+
+  /**
+   * La lente no deforma: la cámara conserva el aspect del lienzo y la proyección
+   * escala igual x e y (`elements[0] / elements[5] = 1 / aspect`, como sin lente).
+   */
+  function expectUndistorted(camera: PerspectiveCamera, aspect: number, label: string): void {
+    expect(camera.aspect, `${label}: aspect`).toBeCloseTo(aspect, 12);
+    const m = camera.projectionMatrix.elements;
+    expect((m[0] ?? NaN) / (m[5] ?? NaN), `${label}: proporción de la proyección`).toBeCloseTo(1 / aspect, 9);
+  }
+
   function expectInsideSafeArea(director: SceneDirector, camera: PerspectiveCamera, label: string): void {
     const bounds = director.rigScreenBounds(camera);
     expect(bounds, label).not.toBeNull();
@@ -259,7 +274,18 @@ describe("director de la escena: lente en pantallas compactas", () => {
       director.setSafeArea(PHONE_SAFE);
       frame();
       expect(camera.zoom).toBeLessThanOrEqual(1);
+      expect(camera.view?.enabled, "la lente desplaza la imagen").toBe(true);
+      expectUndistorted(camera, PHONE_ASPECT, `${rig.id} · vehículo`);
       expectInsideSafeArea(director, camera, `${rig.id} · vehículo`);
+
+      // Al redimensionar (barra del navegador, giro del teléfono) R3F cambia el aspect y
+      // actualiza la proyección; la lente se recalcula sin deformar.
+      for (const aspect of [RESIZED_ASPECT, LANDSCAPE_ASPECT, PHONE_ASPECT]) {
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        frame();
+        expectUndistorted(camera, aspect, `${rig.id} · vehículo · aspect ${aspect.toFixed(3)}`);
+      }
 
       // Robot con la cámara épica final (la ida sin dibujar fotogramas intermedios).
       transform.go(1);
@@ -270,6 +296,7 @@ describe("director de la escena: lente en pantallas compactas", () => {
       }
       expect(transform.getState()).toBe("robot");
       frame();
+      expectUndistorted(camera, PHONE_ASPECT, `${rig.id} · robot`);
       expectInsideSafeArea(director, camera, `${rig.id} · robot`);
 
       // Al quitar la zona visible (escritorio) vuelve la proyección del diseño.

@@ -5,7 +5,6 @@ import { lengthVec3, subVec3 } from "@/lib/math";
 import { createEpicCameraPath, type OrbitPose } from "@/lib/rhythm/epic";
 
 import {
-  aroundTarget,
   clampToOrbit,
   FRAMING,
   ORBIT_LIMITS,
@@ -15,7 +14,6 @@ import {
   framingStep,
   initialCamera,
   lensCameraPoses,
-  LENS_AZIMUTH_STEPS,
   mixLens,
   NEUTRAL_LENS,
   unionExtents,
@@ -31,7 +29,7 @@ function screenY(y: number, lens: Lens): number {
 
 /** Fracción del ancho desde la izquierda de una x en NDC con la lente aplicada. */
 function screenX(x: number, lens: Lens): number {
-  return (lens.zoom * x + 1) / 2;
+  return (lens.zoom * x - 2 * lens.shiftX + 1) / 2;
 }
 
 function expectInside(extents: NdcExtents, lens: Lens, safe: SafeArea): void {
@@ -46,11 +44,14 @@ describe("lente para pantallas compactas", () => {
   // Pixel 7 en vertical: telemetría hasta el 14 % y barra desde el 82 %.
   const phone: SafeArea = { top: 0.14, bottom: 0.82, side: 0.025 };
 
-  it("un camión más ancho que el lienzo se aleja hasta caber a lo ancho, con margen", () => {
-    const truck: NdcExtents = { minX: -1.5, maxX: 1.4, minY: -0.4, maxY: 0.3 };
+  it("un camión más ancho que el lienzo se aleja hasta caber a lo ancho, con margen, y queda centrado", () => {
+    const truck: NdcExtents = { minX: -1.5, maxX: 1.1, minY: -0.4, maxY: 0.3 };
     const lens = fitLens(truck, phone);
-    expect(lens.zoom).toBeCloseTo((1 - 2 * phone.side) / 1.5, 12);
+    expect(lens.zoom).toBeCloseTo((2 * (1 - 2 * phone.side)) / 2.6, 12);
     expectInside(truck, lens, phone);
+    // Llena el ancho con el mismo margen a los dos lados.
+    expect(screenX(truck.minX, lens)).toBeCloseTo(phone.side, 12);
+    expect(screenX(truck.maxX, lens)).toBeCloseTo(1 - phone.side, 12);
   });
 
   it("un robot más alto que la zona visible se aleja hasta caber a lo alto y queda centrado en ella", () => {
@@ -77,6 +78,7 @@ describe("lente para pantallas compactas", () => {
     const lens = fitLens({ minX: -0.5, maxX: 0.5, minY: -0.5, maxY: 0.5 }, { top: 0, bottom: 1, side: 0 });
     expect(lens.zoom).toBe(1);
     expect(lens.shift).toBeCloseTo(0, 12);
+    expect(lens.shiftX).toBeCloseTo(0, 12);
   });
 
   it("con datos no válidos devuelve la lente neutra", () => {
@@ -88,13 +90,14 @@ describe("lente para pantallas compactas", () => {
   });
 
   it("mezcla las lentes de vehículo y robot de forma lineal", () => {
-    const a: Lens = { zoom: 0.6, shift: 0.1 };
-    const b: Lens = { zoom: 0.9, shift: -0.05 };
+    const a: Lens = { zoom: 0.6, shift: 0.1, shiftX: 0.02 };
+    const b: Lens = { zoom: 0.9, shift: -0.05, shiftX: -0.04 };
     expect(mixLens(a, b, 0)).toEqual(a);
     expect(mixLens(a, b, 1)).toEqual(b);
     const half = mixLens(a, b, 0.5);
     expect(half.zoom).toBeCloseTo(0.75, 12);
     expect(half.shift).toBeCloseTo(0.025, 12);
+    expect(half.shiftX).toBeCloseTo(-0.01, 12);
   });
 
   it("une extremos y no inventa ninguno sin datos", () => {
@@ -105,21 +108,6 @@ describe("lente para pantallas compactas", () => {
         { minX: -0.3, maxX: 0.9, minY: -0.6, maxY: 0.1 },
       ]),
     ).toEqual({ minX: -1, maxX: 0.9, minY: -0.6, maxY: 0.4 });
-  });
-
-  it("gira la cámara alrededor de su punto de mira sin cambiar distancia ni altura", () => {
-    const start = initialCamera();
-    const poses = aroundTarget(start);
-    expect(poses).toHaveLength(LENS_AZIMUTH_STEPS);
-    expect(poses[0]?.position[0]).toBeCloseTo(start.position[0], 12);
-    const d0 = lengthVec3(subVec3(start.position, start.target));
-    for (const pose of poses) {
-      expect(pose.target).toEqual(start.target);
-      expect(lengthVec3(subVec3(pose.position, pose.target))).toBeCloseTo(d0, 12);
-      expect(pose.position[1]).toBeCloseTo(start.position[1], 12);
-    }
-    const azimuths = new Set(poses.map((p) => Math.atan2(p.position[0], p.position[2]).toFixed(6)));
-    expect(azimuths.size).toBe(LENS_AZIMUTH_STEPS);
   });
 
   it("lleva una cámara a los límites de la órbita como OrbitControls: el contrapicado épico sube al ángulo polar máximo", () => {
@@ -138,19 +126,14 @@ describe("lente para pantallas compactas", () => {
     clampToOrbit(initial).position.forEach((v, i) => expect(v).toBeCloseTo(initial.position[i] ?? NaN, 12));
   });
 
-  it("mide el vehículo desde la cámara inicial y la de después de volver, y el robot desde el plano épico y el reducido", () => {
+  it("mide la vista por defecto: el vehículo desde la cámara inicial y el robot desde el plano final épico en reposo", () => {
     const epicEnd = createEpicCameraPath(initialCamera(), undefined, 1.1)(1);
     const { vehicle, robot } = lensCameraPoses(epicEnd);
-    expect(vehicle).toHaveLength(2 * LENS_AZIMUTH_STEPS);
-    expect(robot).toHaveLength(2 * LENS_AZIMUTH_STEPS);
-    const distances = (list: typeof vehicle) =>
-      [...new Set(list.map((p) => lengthVec3(subVec3(p.position, p.target)).toFixed(6)))].sort();
-    // Vehículo: 11,5 (inicial) y la distancia épica final menos la diferencia del encuadre (más cerca).
-    const back = lengthVec3(subVec3(epicEnd.position, epicEnd.target)) - (FRAMING.distanceRobot - FRAMING.distanceVehicle);
-    expect(distances(vehicle)).toEqual([back.toFixed(6), FRAMING.distanceVehicle.toFixed(6)].sort());
-    // Robot: el plano épico final y el encuadre de robot sin trayectoria (13,5).
-    expect(distances(robot)).toEqual(
-      [lengthVec3(subVec3(epicEnd.position, epicEnd.target)).toFixed(6), FRAMING.distanceRobot.toFixed(6)].sort(),
+    expect(vehicle).toEqual([initialCamera()].map(clampToOrbit));
+    expect(robot).toEqual([clampToOrbit(epicEnd)]);
+    expect(lengthVec3(subVec3(vehicle[0]?.position ?? [0, 0, 0], vehicle[0]?.target ?? [0, 0, 0]))).toBeCloseTo(
+      FRAMING.distanceVehicle,
+      12,
     );
   });
 });

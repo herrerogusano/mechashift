@@ -70,6 +70,18 @@ export function useQualityParam(): "low" | "high" | null {
   return useSyncExternalStore(noopSubscribe, getQualityParam, serverNull);
 }
 
+/** Diagnóstico: `?debug=1&lens=0` quita la lente de móvil (para comparar la proporción de la imagen). */
+export const LENS_PARAM = "lens";
+
+function getLensDisabled(): boolean {
+  return new URLSearchParams(window.location.search).get(LENS_PARAM) === "0";
+}
+
+/** `true` si la URL pide quitar la lente (`lens=0`); solo cuenta en diagnóstico. */
+export function useLensDisabledParam(): boolean {
+  return useSyncExternalStore(noopSubscribe, getLensDisabled, serverFalse);
+}
+
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 function subscribeReducedMotion(onChange: () => void): () => void {

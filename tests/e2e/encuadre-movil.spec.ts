@@ -7,8 +7,9 @@ import { readRigBounds, vehicle, VEHICLES, type ScreenBounds } from "./utils/veh
 
 /**
  * Encuadre en móvil (proyecto «movil», CA2 de la tarea 06): con la hoja
- * cerrada, el vehículo en pose de vehículo y el robot con la cámara épica
- * final caben en la zona visible, entre la telemetría y la barra inferior, en
+ * cerrada y la vista por defecto (decisión del responsable: cámara inicial
+ * sin girar, que el diagnóstico deja quieta), el vehículo en pose de vehículo
+ * y el robot con la cámara épica final caben en la zona visible, entre la telemetría y la barra inferior, en
  * el Pixel 7 y en un teléfono pequeño de 360 × 740. Se mide con la caja del rig
  * proyectada que publica el panel de diagnóstico (muestras frescas,
  * `readRigBounds`), no con píxeles.

@@ -176,6 +176,8 @@ export class SceneDirector {
   private safeArea: SafeArea | null = null;
   /** Lentes de vehículo y de robot para la zona visible, el rig, el acabado y el aspecto actuales. */
   private lenses: { readonly key: string; readonly vehicle: Lens; readonly robot: Lens } | null = null;
+  /** Última lente aplicada a la cámara y el aspect con el que se aplicó. */
+  private appliedLens: { readonly lens: Lens; readonly aspect: number } | null = null;
   /** Rig con su acabado para el que se calcularon las lentes. */
   private lensRuntime: FinishRuntime | null = null;
   private readonly lensCamera = new PerspectiveCamera();
@@ -373,7 +375,7 @@ export class SceneDirector {
     // Antes de fijar las poses del fotograma: medir la lente mueve las piezas a sus poses de reposo.
     this.refreshLenses(runtime, camera);
     this.applyPoses(runtime, p);
-    const bob =this.flags.debug ? 0 : Math.sin(elapsed * IDLE_BOB_SPEED) * IDLE_BOB_AMPLITUDE * smoothRange(0.85, 1, p);
+    const bob = this.flags.debug ? 0 : Math.sin(elapsed * IDLE_BOB_SPEED) * IDLE_BOB_AMPLITUDE * smoothRange(0.85, 1, p);
     if (this.rigGroup) this.rigGroup.position.y = bob;
     this.updateEyes(runtime, p, bob);
     this.updateCamera(runtime, camera, p, dt);
@@ -583,12 +585,24 @@ export class SceneDirector {
   private applyLens(camera: PerspectiveCamera, t: number): void {
     const lenses = this.lenses;
     const lens = lenses ? mixLens(lenses.vehicle, lenses.robot, t) : NEUTRAL_LENS;
-    const view = camera.view;
-    const currentShift = view?.enabled ? view.offsetY : 0;
-    if (camera.zoom === lens.zoom && currentShift === lens.shift) return;
+    const applied = this.appliedLens;
+    if (
+      applied &&
+      applied.aspect === camera.aspect &&
+      applied.lens.zoom === lens.zoom &&
+      applied.lens.shift === lens.shift &&
+      applied.lens.shiftX === lens.shiftX &&
+      camera.zoom === lens.zoom
+    ) {
+      return;
+    }
+    this.appliedLens = { lens, aspect: camera.aspect };
     camera.zoom = lens.zoom;
-    if (lens.shift === 0) camera.clearViewOffset();
-    else camera.setViewOffset(1, 1, 0, lens.shift, 1, 1);
+    // `setViewOffset` fija `aspect = fullWidth / fullHeight`: el tamaño total se da en la
+    // proporción del lienzo (ancho `aspect`, alto 1) para no deformar la imagen. Al
+    // redimensionar, R3F cambia `aspect` y la lente se vuelve a aplicar con el nuevo.
+    if (lens.shift === 0 && lens.shiftX === 0) camera.clearViewOffset();
+    else camera.setViewOffset(camera.aspect, 1, lens.shiftX * camera.aspect, lens.shift, camera.aspect, 1);
     camera.updateProjectionMatrix();
   }
 
