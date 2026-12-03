@@ -129,45 +129,70 @@ function ColorEditor({ id, colors, focusZone, onZoneChange, onPalette, onClose, 
           </svg>
         </button>
       </div>
-      <div className="hud-editor-zones">
-        {COLOR_ZONES.map((zone) => (
-          <ZoneField
-            key={zone}
-            zone={zone}
-            value={colors[zone]}
-            onChange={(value) => onZoneChange(zone, value)}
-            pickerRef={(element) => {
-              if (element) pickerRefs.current.set(zone, element);
-              else pickerRefs.current.delete(zone);
-            }}
-          />
-        ))}
-      </div>
+      <ZoneFields
+        colors={colors}
+        onZoneChange={onZoneChange}
+        registerPicker={(zone, element) => {
+          if (element) pickerRefs.current.set(zone, element);
+          else pickerRefs.current.delete(zone);
+        }}
+      />
       <h3 className="hud-editor-sub">Paletas rápidas</h3>
-      <div className="hud-pals" role="group" aria-label="Paletas rápidas">
-        {PALETTES.map((palette) => (
-          <button
-            key={palette.id}
-            type="button"
-            className="hud-pal"
-            title={palette.name}
-            aria-label={paletteLabel(palette)}
-            data-palette={palette.id}
-            onClick={() => onPalette(palette.colors)}
-            style={
-              {
-                "--c1": palette.colors.body,
-                "--c2": palette.colors.details,
-                "--c3": palette.colors.accent,
-                "--c4": palette.colors.lights,
-              } as CSSProperties
-            }
-          >
-            <i aria-hidden="true" />
-          </button>
-        ))}
-      </div>
+      <PaletteGrid onPalette={onPalette} />
     </section>
+  );
+}
+
+interface ZoneFieldsProps {
+  readonly colors: ZoneColors;
+  readonly onZoneChange: (zone: ColorZone, value: string) => void;
+  /** Recibe el selector de color de cada zona (para enfocarlo al abrir). */
+  readonly registerPicker: (zone: ColorZone, element: HTMLInputElement | null) => void;
+}
+
+/** Las cuatro zonas de color, cada una con selector libre y campo hexadecimal. */
+export function ZoneFields({ colors, onZoneChange, registerPicker }: ZoneFieldsProps) {
+  return (
+    <div className="hud-editor-zones">
+      {COLOR_ZONES.map((zone) => (
+        <ZoneField
+          key={zone}
+          zone={zone}
+          value={colors[zone]}
+          onChange={(value) => onZoneChange(zone, value)}
+          pickerRef={(element) => registerPicker(zone, element)}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Las ocho paletas rápidas. */
+export function PaletteGrid({ onPalette }: { readonly onPalette: (colors: ZoneColors) => void }) {
+  return (
+    <div className="hud-pals" role="group" aria-label="Paletas rápidas">
+      {PALETTES.map((palette) => (
+        <button
+          key={palette.id}
+          type="button"
+          className="hud-pal"
+          title={palette.name}
+          aria-label={paletteLabel(palette)}
+          data-palette={palette.id}
+          onClick={() => onPalette(palette.colors)}
+          style={
+            {
+              "--c1": palette.colors.body,
+              "--c2": palette.colors.details,
+              "--c3": palette.colors.accent,
+              "--c4": palette.colors.lights,
+            } as CSSProperties
+          }
+        >
+          <i aria-hidden="true" />
+        </button>
+      ))}
+    </div>
   );
 }
 

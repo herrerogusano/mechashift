@@ -198,42 +198,47 @@ export async function checkZoneColors(page: Page, testInfo: TestInfo, id: Vehicl
   expect(change, `${id} · ${finishId} · robot · Luces`).toBeGreaterThan(MIN_ZONE_DIFF_RATIO);
 }
 
+/** Caja del rig en pantalla, en fracciones del lienzo (0 arriba o a la izquierda). */
 export interface ScreenBounds {
   readonly top: number;
   readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
 }
 
 /**
- * Caja del rig en pantalla que publica el diagnóstico con la transformación
- * terminada: espera a dos muestras distintas (`data-sample`) seguidas, las dos
- * medidas en un fotograma con el progreso en 1 (`data-progress`), que den lo
- * mismo. Leer la misma muestra dos veces no basta: con pocos fotogramas por
- * segundo, la última publicada al llegar a `robot` puede ser de un fotograma
- * anterior al plano final de la cámara épica.
+ * Caja del rig en pantalla que publica el diagnóstico con el progreso
+ * `progress` (por defecto `1.000`, la transformación terminada): espera a dos
+ * muestras distintas (`data-sample`) seguidas, las dos medidas en un fotograma
+ * con ese progreso (`data-progress`), que den lo mismo. Leer la misma muestra
+ * dos veces no basta: con pocos fotogramas por segundo, la última publicada al
+ * llegar a `robot` puede ser de un fotograma anterior al plano final de la
+ * cámara épica.
  */
-export async function readRigBounds(page: Page): Promise<ScreenBounds> {
+export async function readRigBounds(page: Page, progress: "0.000" | "1.000" = "1.000"): Promise<ScreenBounds> {
   const element = page.getByTestId("rig-bounds");
   const seen: { sample: string; value: string }[] = [];
+  const sides = ["top", "bottom", "left", "right"] as const;
   await expect
     .poll(
       async () => {
-        const [sample, progress, top, bottom] = await Promise.all(
-          ["sample", "progress", "top", "bottom"].map((name) => element.getAttribute(`data-${name}`)),
+        const [sample, measured, ...values] = await Promise.all(
+          ["sample", "progress", ...sides].map((name) => element.getAttribute(`data-${name}`)),
         );
-        if (sample === null || sample === undefined || progress !== "1.000" || top === null || top === undefined || bottom === null || bottom === undefined) {
+        if (sample === null || sample === undefined || measured !== progress || values.some((v) => v === null || v === undefined)) {
           seen.length = 0;
           return false;
         }
         if (seen.at(-1)?.sample === sample) return false;
-        seen.push({ sample, value: `${top},${bottom}` });
+        seen.push({ sample, value: values.join(",") });
         const [previous, latest] = seen.slice(-2);
         return previous !== undefined && latest !== undefined && previous.value === latest.value;
       },
       { timeout: 60_000, intervals: [250] },
     )
     .toBe(true);
-  const [top, bottom] = (seen.at(-1)?.value ?? "").split(",").map(Number);
-  return { top: top ?? NaN, bottom: bottom ?? NaN };
+  const [top, bottom, left, right] = (seen.at(-1)?.value ?? "").split(",").map(Number);
+  return { top: top ?? NaN, bottom: bottom ?? NaN, left: left ?? NaN, right: right ?? NaN };
 }
 
 /**

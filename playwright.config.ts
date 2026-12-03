@@ -39,7 +39,10 @@ const REDUCED_MOBILE_SCALE = 0.75;
 const FULL_SIZE_GREP = new RegExp(FULL_SIZE_TAG);
 
 const PORT = 3100;
-const externalBaseUrl = process.env.BASE_URL;
+/** Despliegue de producción: el que prueba `npm run e2e:prod` si no se indica otro con `BASE_URL`. */
+const PRODUCTION_URL = "https://mechashift.vercel.app";
+const isProductionRun = process.env.npm_lifecycle_event === "e2e:prod";
+const externalBaseUrl = process.env.BASE_URL || (isProductionRun ? PRODUCTION_URL : undefined);
 const baseURL = externalBaseUrl ?? `http://127.0.0.1:${PORT}`;
 const isCI = Boolean(process.env.CI);
 
@@ -125,7 +128,8 @@ export default defineConfig({
       testIgnore: ["**/acabados.spec.ts", "**/*-escritorio.spec.ts"],
     },
   ],
-  // Con BASE_URL se prueba un despliegue existente; si no, el build de producción local.
+  // Con BASE_URL se prueba un despliegue existente; si no, el build de producción local
+  // (salvo `npm run e2e:prod`, que sin BASE_URL prueba el despliegue de producción).
   webServer: externalBaseUrl
     ? undefined
     : {

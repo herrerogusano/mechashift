@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { collectBrowserErrors } from "./utils/console";
 import { expectFinishChecked, finishRadio } from "./utils/finishes";
 import { diffRatio } from "./utils/pixels";
+import { productionDetails } from "./utils/production";
 import { captureWhenSettled, openScene, STATE_TIMEOUT, waitForFinish } from "./utils/transform";
 import {
   colorEditor,
@@ -150,7 +151,7 @@ test.describe("interfaz en escritorio", () => {
     expect(errors).toEqual([]);
   });
 
-  test("una paleta cambia las cuatro zonas a sus valores y la captura del lienzo", async ({ page }, testInfo) => {
+  test("una paleta cambia las cuatro zonas a sus valores y la captura del lienzo", productionDetails(), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page, "/?debug=1", { stableFrames: false });
     const before = await captureWhenSettled(page, scene);

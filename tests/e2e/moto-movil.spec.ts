@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
-import { FINISHES } from "./utils/finishes";
+import { DEFAULT_FINISH_ID, FINISHES } from "./utils/finishes";
+import { productionDetails } from "./utils/production";
 import { annotateCycle, openScene, readStateTransitions, recordStateTransitions, statesOnly, STATE_TIMEOUT } from "./utils/transform";
 import { readRigBounds } from "./utils/vehicles";
 
@@ -27,7 +28,8 @@ test.describe("moto en móvil", () => {
 
   for (const id of MOBILE_FINISH_IDS) {
     const name = FINISHES.find((finish) => finish.id === id)?.name ?? id;
-    test(`moto · ${name}: transforma y vuelve con toques y el robot no queda cortado por arriba`, async ({ page }) => {
+    // Con el acabado por defecto, también en el subconjunto de producción.
+    test(`moto · ${name}: transforma y vuelve con toques y el robot no queda cortado por arriba`, id === DEFAULT_FINISH_ID ? productionDetails() : {}, async ({ page }) => {
       const errors = collectBrowserErrors(page);
       const scene = await openScene(page, `/?vehicle=bike&finish=${id}&debug=1`, { stableFrames: false });
       await expect(scene).toHaveAttribute("data-vehicle", "bike");

@@ -1,8 +1,30 @@
 # MechaShift
 
-Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o caza), le aplicas un acabado y unos colores y lo transformas en un robot en 3D con una animación cinematográfica. Con sesión iniciada puedes guardar tus combinaciones en un hangar personal.
+Aplicación web en la que eliges un vehículo low-poly (coche, moto, camión o caza), le aplicas un acabado y unos colores y lo transformas en un robot en 3D con una animación cinematográfica. Con sesión iniciada puedes guardar tus combinaciones en un hangar personal de hasta 20 vehículos.
 
-> Versión en desarrollo: de momento la página principal muestra el coche y la moto y su transformación en robot, con siete acabados, colores por zona, paletas, telemetría, sonido y el hangar con sesión (Supabase). El camión y el caza llegarán en las próximas tareas. El README completo llegará con el despliegue.
+- **Producción**: <https://mechashift.vercel.app> (pública, sin registro para usarla; la cuenta solo hace falta para guardar).
+- **Todo el 3D es procedural**: los vehículos y los robots son primitivas (cajas, cilindros, prismas y conos) descritas como datos; no hay modelos ni texturas descargadas. El sonido se sintetiza con Web Audio.
+
+![Coche con el acabado low-poly plano en escritorio](docs/img/escritorio-vehiculo.jpg)
+
+![Robot del coche con el acabado juguete de plástico en escritorio, con la telemetría y el dock](docs/img/escritorio-robot.jpg)
+
+| Caza en móvil | Robot del camión en móvil | Hoja de acabado y colores |
+|---|---|---|
+| ![Caza con el acabado neón en un teléfono](docs/img/movil-vehiculo.jpg) | ![Robot del camión con el acabado infernal en un teléfono](docs/img/movil-robot.jpg) | ![Hoja de acabado, colores y paletas abierta en un teléfono](docs/img/movil-hoja.jpg) |
+
+Las capturas son de la propia aplicación (build de producción en local, Chromium con WebGL por software).
+
+## Qué se puede hacer
+
+- **Cuatro vehículos**: coche, moto, camión y caza. Cada uno se transforma en robot y vuelve a su forma de vehículo.
+- **Siete acabados**: low-poly plano, metálico pulido, cel-shading de cómic, neón sci-fi, juguete de plástico, mecha industrial e infernal. Cada uno tiene sus materiales, luces, entorno, efectos, piezas decorativas propias y su curva de frenado.
+- **Colores**: cuatro zonas (carrocería, detalles, acento y luces u ojos), cada una con selector libre y campo hexadecimal, y ocho paletas rápidas. Se cambian en vivo, también durante la transformación.
+- **Transformación con el ritmo «épico con cámara»**: unos 3,6 s, con la cámara rodeando al vehículo, cámara lenta mientras sube la cabeza y se encienden los ojos, destello y sacudida al encajar, y plano final en contrapicado frontal. La vuelta dura 1,8 s con el encuadre normal.
+- **Sonido sintetizado** (servos, encaje y aterrizaje), desactivado al cargar.
+- **Hangar** con sesión: guardar, listar, cargar y borrar hasta 20 combinaciones, con su contador de transformaciones.
+- **Móvil**: barra compacta, hoja de acabado y colores, encuadre que respeta la barra y calidad gráfica reducida.
+- **Accesibilidad**: todos los controles con nombre accesible, navegación completa por teclado y, con movimiento reducido, un fundido corto en lugar de la animación.
 
 ## Pantalla principal
 
@@ -10,19 +32,17 @@ Estudio 3D a pantalla completa con paneles de cristal neutro (maqueta `docs/desi
 
 | Control | Atajo | Qué hace |
 |---|---|---|
-| Vehículo (Coche, Moto, Camión, Caza) | **1**–**4** | Cambia el vehículo en vivo, como vehículo o como robot; bloqueado mientras las piezas se mueven (como el acabado). De momento coche y moto: el camión y el caza aparecen desactivados («Próximamente») hasta que se registre su rig en `src/lib/vehicles.ts`. `?vehicle=<id>` (`car` o `bike`) fija el vehículo inicial; uno desconocido o sin rig cae en el coche. |
-| Acabado (siete opciones) | **A** (siguiente) | Cambia el acabado en vivo, como vehículo o como robot. Bloqueado mientras las piezas se mueven. Las flechas recorren las opciones. |
-| Colores (Carrocería, Detalles, Acento, Luces) | — | Abre el editor: selector de color y campo hexadecimal por zona (6 dígitos, mayúsculas o minúsculas, con o sin `#`; uno inválido no se aplica y muestra un error) y ocho paletas rápidas (Atardecer, Medianoche, Bosque, Polar, Lava, Pista, Arena y Ciber). Los cambios se ven en vivo, también durante la transformación. Al cambiar de acabado se vuelve a sus colores por defecto. |
+| Vehículo (Coche, Moto, Camión, Caza) | **1**–**4** | Cambia el vehículo en vivo, como vehículo o como robot; bloqueado mientras las piezas se mueven. `?vehicle=<id>` (`car`, `bike`, `truck` o `jet`) fija el vehículo inicial; uno desconocido cae en el coche. |
+| Acabado (siete opciones) | **A** (siguiente) | Cambia el acabado en vivo, como vehículo o como robot; bloqueado mientras las piezas se mueven. Las flechas recorren las opciones. `?finish=<id>` fija el acabado inicial (`low-poly-plano`, `metalico-pulido`, `comic`, `neon`, `juguete`, `industrial` o `infernal`); uno desconocido cae en low-poly plano. |
+| Colores (Carrocería, Detalles, Acento, Luces) | — | Abre el editor: selector de color y campo hexadecimal por zona (6 dígitos, mayúsculas o minúsculas, con o sin `#`; uno inválido no se aplica y muestra un error) y ocho paletas rápidas (Atardecer, Medianoche, Bosque, Polar, Lava, Pista, Arena y Ciber). Al cambiar de acabado se vuelve a sus colores por defecto. |
 | Transformar / Volver | barra espaciadora | Transforma en robot o vuelve a vehículo. |
-| Hangar | **G** | Abre el hangar y vuelve al taller (ver [Hangar](#hangar)). |
+| Hangar | **G** | Abre el hangar y vuelve al taller. |
 | ＋ Guardar | — | Guarda la combinación actual en el hangar. Sin sesión abre «Entra en tu hangar». |
-| Sonido | **M** | Sonido sintetizado con Web Audio (sin archivos de audio): servos y encaje al ritmo de la transformación, aterrizaje al volver y un aviso al cambiar de acabado. Desactivado al cargar; el `AudioContext` se crea al activarlo. |
+| Sonido | **M** | Activa o desactiva el sonido. El `AudioContext` se crea al activarlo. |
 
 Los atajos no actúan mientras el foco está en un campo de texto o en un selector de color, ni detrás de una ventana modal; en el hangar solo actúa la **G**. La telemetría muestra el estado (Vehículo, Transformando, Robot, Volviendo; anunciado a los lectores de pantalla), las transformaciones completas de la sesión y el acabado.
 
-El contenedor de la escena expone para las pruebas `data-transform-state`, `data-vehicle`, `data-finish`, `data-colors` (los cuatro hexadecimales `#RRGGBB` separados por comas, en el orden de las zonas), `data-sound` (`on` u `off`), `data-view` (`workshop` o `hangar`), `data-garage` (`unavailable`, `loading`, `signed-out` o `signed-in`) y `data-garage-active` (id del vehículo del hangar cargado), y la variable CSS `--accent`.
-
-Fuentes de la maqueta (Space Grotesk, Inter y JetBrains Mono) servidas por la propia aplicación desde los paquetes de Fontsource con `next/font/local`: ni el build ni la página dependen de red.
+Los avisos (vehículo guardado, cargado o borrado, sesión iniciada o cerrada) se anuncian con una región `aria-live` y se ven 5 s contados desde que se pintan en pantalla, no desde que se piden: en un dispositivo lento, con el hilo principal ocupado al cargar un vehículo, el aviso no caduca antes de verse (`src/lib/ui/notice.ts`).
 
 ### Qué tiñe cada zona en cada acabado
 
@@ -38,77 +58,128 @@ La zona **Luces** tiñe siempre los ojos del robot (y su luz) y los faros y pilo
 | Mecha industrial | Chapa desgastada | Metal de las placas de blindaje y detalles | Franjas claras de las rayas de peligro (amarillo por defecto) | Faros, barra de focos, pilotos y ojos |
 | Infernal | Roca (las grietas incandescentes se mantienen) | Metal oscuro de los detalles | Brillo de la lava (cuernos, púas, llantas) sobre su base oscura | Faros, pilotos y ojos |
 
-Los colores se cambian sobre los materiales existentes (`MaterialSet.setColors`), sin crearlos de nuevo.
+### Móvil
 
-## Vehículos
+En pantallas compactas (hasta 720 px de ancho, o hasta 500 px de alto con el teléfono en horizontal) la interfaz sigue la vista «Móvil» de la maqueta 05, con una barra inferior más baja para no tapar el vehículo:
 
-Cada vehículo es un rig como datos (`src/lib/rigs/`): piezas con primitivas, ranura de color, pose de vehículo, pose de robot y ventana temporal. Cada acabado añade su kit de piezas decorativas por vehículo (`kits.car`, `kits.bike`).
+- **Barra compacta**: el selector de vehículo y, debajo, el acabado activo, «Colores», Transformar/Volver y Guardar. En horizontal, todo en una sola fila y la telemetría en la fila de la cabecera.
+- **Hoja de acabado y colores**: se abre al tocar el acabado activo o «Colores», justo encima de la barra, con los siete acabados, las cuatro zonas (selector y hexadecimal) y las paletas. Se cierra al tocar fuera, con Escape, con su botón o al transformar; el foco vuelve al acceso que la abrió. Es un diálogo no modal con nombre («Acabado y colores») y respeta el área segura del teléfono (`env(safe-area-inset-*)`).
+- **Encuadre**: la barra y la telemetría tapan parte del lienzo. El rig se encaja en la zona que queda libre entre las dos con un ajuste de la proyección («lente»: zoom y desplazamiento del centro óptico de la cámara, `src/lib/scene/framing.ts`), sin mover la cámara: la órbita del usuario, la trayectoria épica y el giro automático son los de siempre. La lente se calcula con el alto real de la barra (medido en la página) y con la caja del rig en sus poses de reposo vista desde todas las cámaras de reposo (la inicial, la que deja la vuelta, el plano final épico y el encuadre de robot sin trayectoria) en todos los acimuts, porque la cámara gira sola. Por eso el camión y el caza caben enteros aunque se vean de costado. Durante la transformación se pasa de la lente de vehículo a la de robot con el mismo factor que el encuadre. En escritorio no hay lente: la proyección es la del diseño.
 
-- **Coche** (`car.ts`): el de las referencias de diseño.
-- **Moto** (`bike.ts`): deportiva carenada que se convierte en un robot corredor, más esbelto que el del coche. El motor pasa a pelvis, el depósito a pecho con la cúpula y el faro en el centro, la horquilla invertida a gemelos, el carenado inferior a muslos, la quilla a pies, el basculante y los escapes a brazos, los semimanillares a puños, la rueda trasera a escudo del brazo derecho y la rueda delantera a un aro detrás de la cabeza. La cabeza, escondida como cuadro de mandos detrás de la cúpula, sube, gira hacia delante y enciende los ojos en el tramo lento del ritmo épico, con el parabrisas (cuello alto) y el guardabarros (cresta). El cuerpo está montado en 0,66 de progreso.
+### Calidad adaptable
 
-Al cambiar de vehículo se liberan las geometrías y los materiales del rig anterior.
+| Criterio (`src/lib/scene/quality.ts`) | Efecto |
+|---|---|
+| Puntero táctil (`pointer: coarse`) o lado corto de la ventana menor de 600 px | Calidad `low` (`data-quality`): resplandor (bloom) a media resolución, la mitad de partículas de fuego y polvo, mapas de sombra de 1024 px en lugar de 2048 y el contorno de tinta del cómic más fino (0,003 en lugar de 0,0045) y solo en la malla principal de cada pieza, sin los detalles decorativos ni la peana. |
+| Puntero táctil o lado corto menor de 768 px | Densidad de píxeles del lienzo limitada a 1,5 (2 en pantallas grandes). Un Pixel 7 (densidad 2,625) dibuja unos 618 × 1258 px en lugar de unos 1080 × 2200. |
+| Escritorio (ratón y ventana grande) | Calidad `high`, sin cambios. |
 
-## Acabados
+La transformación dura siempre lo mismo en tiempo real (unos 3,6 s de ida y 1,8 s de vuelta) aunque el dispositivo dibuje pocos fotogramas por segundo: salta fotogramas en lugar de estirarse (`gsap.ticker.lagSmoothing(0)`). Con `?debug=1&quality=low` o `&quality=high` se fuerza el nivel, para comparar el coste de los efectos.
 
-Siete acabados: low-poly plano, metálico pulido, cel-shading de cómic, neón sci-fi, juguete de plástico, mecha industrial e infernal. Cada uno define materiales, luces, entorno, efectos, piezas decorativas y curva de frenado (`src/lib/finishes/`).
+## Cómo funciona
 
-- El selector «Acabado» y la tecla **A** cambian de acabado en vivo, como vehículo o como robot. Mientras las piezas se mueven, las opciones se desactivan y la tecla A no hace nada.
-- `?finish=<id>` fija el acabado inicial (`low-poly-plano`, `metalico-pulido`, `comic`, `neon`, `juguete`, `industrial` o `infernal`). Un id desconocido cae en low-poly plano.
-- En pantallas táctiles o muy pequeñas la calidad baja: resplandor a media resolución, la mitad de partículas, sombras de 1024 px y un contorno de tinta del cómic más fino (0,003 en lugar de 0,0045) que solo se dibuja en la malla principal de cada pieza, sin los detalles decorativos ni la peana.
-- La transformación dura siempre lo mismo en tiempo real (unos 3,6 s de ida y 1,8 s de vuelta), aunque el dispositivo dibuje pocos fotogramas por segundo: si hace falta, salta fotogramas en lugar de estirarse. Para ello se desactiva el suavizado de retrasos de GSAP (`gsap.ticker.lagSmoothing(0)`).
-- El contenedor de la escena expone `data-finish` (acabado activo), `data-finish-ready` (`true` cuando la GPU ha dibujado su primer fotograma) y `data-quality` (`high` o `low`).
+### Rigs como datos
 
-## Hangar
+Cada vehículo es un rig (`src/lib/rigs/{car,bike,truck,jet}.ts`): una lista de piezas, cada una con sus primitivas, su ranura de color (`primary`, `secondary`, `accent`, `glow`, `eyes`, `tire`, `glass`), su pose de vehículo, su pose de robot y su ventana temporal `[t0, t1]` dentro de la transformación. La pose de cada pieza en cada fotograma es una función pura, `poseAt(part, progress)` (`src/lib/rigs/pose.ts`): `progress = 0` es el vehículo y `progress = 1` el robot, sin estado ni aleatoriedad. Las piezas laterales se definen para un lado y se reflejan.
 
-Con sesión iniciada se guardan hasta 20 combinaciones (vehículo, acabado, colores y nombre) con su contador de transformaciones. Sin sesión se puede usar todo salvo guardar. Maqueta 05, vistas «Garaje» y «Login».
+- **Coche**: el de las referencias de diseño.
+- **Moto**: deportiva carenada que se convierte en un robot corredor, el más esbelto. La rueda trasera pasa a escudo y la delantera a un aro detrás de la cabeza.
+- **Camión**: camión rígido de cabina avanzada con caja de carga; el robot más alto y ancho. La cabina se vuelca y es el pecho, y la caja forma la mochila y las hombreras.
+- **Caza**: caza genérico de ala en delta con canards y dos derivas; el robot más anguloso. Las toberas son las botas y las alas quedan a la espalda, abiertas en V.
 
-- **Cabecera**: Taller, Hangar (**G**) y Entrar o Salir. En móvil se pliegan en el menú ☰, junto al botón de sonido.
-- **Entrar / Crear cuenta**: correo y contraseña (al crear cuenta, al menos 6 caracteres); el registro entra directamente, sin confirmación por correo. Errores en español (credenciales incorrectas, correo ya registrado, contraseña corta, red).
-- **Guardar** («＋» del dock): pide un nombre de 1 a 40 caracteres (se recortan los espacios; se cuentan caracteres, no bytes). Con 20 vehículos muestra el error del límite.
-- **Hangar**: contador «NN / 20» y 20 huecos numerados por orden de creación. Cada tarjeta muestra la miniatura, el nombre, «Vehículo · Acabado», los cuatro colores y «Transformado N veces». **Cargar** aplica el vehículo, el acabado y después los colores guardados, y vuelve al taller; **Borrar** pide confirmación.
-- **Miniaturas**: son la silueta vectorial del vehículo pintada con sus cuatro colores sobre el fondo del acabado. No se capturan del lienzo ni se suben imágenes a Supabase: no cuestan almacenamiento, no dependen de la GPU y se ven igual en todos los dispositivos.
-- **Contador**: al completar una transformación de un vehículo cargado del hangar (o recién guardado) se llama a `increment_transform` y se actualiza la tarjeta. Solo cuenta si el taller muestra exactamente esa combinación: si se cambia el acabado o un color, deja de contar.
-- **Sin configuración de Supabase** (por ejemplo, en el CI) la aplicación compila y funciona igual; Entrar y Guardar muestran el aviso «Hangar no disponible».
+Cada rig declara también su cabeza (para los ojos y su luz), las articulaciones donde saltan chispas al encajar y su escala de encuadre (`cameraScale`), que aleja la cámara épica con los robots más grandes. Al cambiar de vehículo se liberan las geometrías y los materiales del anterior.
 
-### Supabase
+### Una línea de tiempo y el ritmo épico
 
-- Solo variables públicas: `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (clave publicable). Nunca la clave secreta.
-- Clientes con `@supabase/ssr` (`src/lib/supabase/`): el del navegador (sesión en cookies), el de servidor (`createServerSupabase`, para Server Components, Server Functions y Route Handlers; hoy la página no lo necesita porque es estática y todo el acceso a datos va del navegador a Supabase con RLS) y el `proxy` de Next 16 (`src/proxy.ts`), que refresca la sesión con `getClaims()` en cada navegación con cookie de sesión. En el servidor nunca se autoriza con `getSession()`.
-- Migración `supabase/migrations/20261202083231_garage_vehicles.sql`: tabla `public.garage_vehicles` con RLS y cuatro políticas (`to authenticated`, `(select auth.uid()) = user_id`), permisos explícitos (nada para `anon`), trigger de 20 vehículos por usuario seguro frente a inserciones simultáneas (error `MS020` / `garage_limit_reached`) y RPC `increment_transform(vehicle_id)` con `security invoker`. Ninguna función `security definer`.
+GSAP anima un único valor `progress` de 0 a 1 (`src/components/scene/transform-controller.ts`); todas las piezas leen ese valor. El ritmo épico (`src/lib/rhythm/epic.ts`, trasladado de `docs/design/ritmos/03-epico-camara.html`) define la duración, el remapeo del tiempo (rápido hasta que el cuerpo está montado, cámara lenta mientras sube la cabeza y se encienden los ojos, y cierre), la trayectoria de la cámara, el destello y la sacudida. El director de la escena (`src/components/scene/scene-director.ts`) hace cada fotograma: poses, ojos, cámara, chispas, entorno del acabado y render.
+
+El contenedor de la escena expone el estado en `data-transform-state` (`vehicle | transforming | robot | reverting`), además de `data-vehicle`, `data-finish`, `data-colors`, `data-quality`, `data-layout` (`full` o `compact`), `data-view`, `data-garage` y `data-garage-active`; las pruebas E2E dependen de ellos. Con `prefers-reduced-motion`, la transformación es un fundido corto, sin sacudida ni destello.
+
+### Acabados
+
+Cada acabado (`src/lib/finishes/`) es un objeto de datos con la fábrica de materiales por ranura, las luces, el entorno (fondo, suelo, decorado y partículas), el postproceso (resplandor o contorno de tinta, solo en los acabados que lo necesitan), el kit de piezas decorativas para cada vehículo y la curva de frenado de las piezas. Un acabado nuevo no requiere cambios en los rigs. Los colores del usuario se aplican sobre los materiales existentes (`MaterialSet.setColors`), sin crearlos de nuevo.
+
+### Hangar y Supabase
+
+- **Autenticación** con correo y contraseña (`@supabase/ssr`). Registro abierto sin confirmación por correo.
+- **Tabla** `public.garage_vehicles` (migración en `supabase/migrations/`) con RLS activada y cuatro políticas (select, insert, update y delete) `to authenticated` con `(select auth.uid()) = user_id`, sin permisos para `anon`. La seguridad está en la base de datos, no en el cliente.
+- **Límite de 20 vehículos** por usuario con un trigger seguro frente a inserciones simultáneas (error `MS020` / `garage_limit_reached`).
+- **Contador**: la RPC `increment_transform(vehicle_id)` con `security invoker` suma una transformación al completar la ida de un vehículo cargado del hangar (o recién guardado). Solo cuenta si el taller muestra exactamente esa combinación.
+- **Miniaturas**: la silueta vectorial del vehículo pintada con sus cuatro colores sobre el fondo del acabado. No se capturan del lienzo ni se suben imágenes.
+- **Sin configuración de Supabase** la aplicación compila y funciona igual; Entrar y Guardar muestran el aviso «Hangar no disponible».
 - **Riesgo aceptado**: la tabla concede `update` a `authenticated`, así que un usuario puede cambiar el contador de sus propios vehículos con una llamada directa a la API. Solo afecta a sus datos; RLS impide tocar los de otros.
-- Prueba local de la migración con Docker: ver `supabase/tests/README.md`.
+
+La aplicación solo usa la URL del proyecto y la clave publicable. Nunca la clave secreta.
 
 ## Diagnóstico
 
-Añade `?debug=1` a la URL para ver un deslizador del progreso de la transformación, los ejes de cada pieza (se pueden ocultar con la casilla «Ejes de las piezas», para revisar el diseño), los recursos de GPU vivos (geometrías, texturas y programas, para vigilar fugas al cambiar de acabado o de vehículo), el coste del último fotograma (llamadas de dibujo y triángulos) y el encuadre del rig (su caja proyectada en el lienzo, en fracciones de 0 a 1 desde arriba y desde la izquierda; las pruebas de móvil la usan para comprobar que el robot no queda cortado por arriba). Con `?debug=1&quality=low` o `&quality=high` se fuerza el nivel de calidad, para comparar el coste de los efectos. En este modo la cámara no gira sola, el robot no se balancea y el entorno no se anima (partículas, luces que laten, rejilla), de modo que las capturas solo dependen de las poses; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija, de modo que todas las poses se ven desde el mismo punto; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas E2E puedan leer sus píxeles; fuera del diagnóstico no se conserva, para no pagar ese coste en móvil.
+Añade `?debug=1` a la URL (también en producción) para ver un deslizador del progreso de la transformación, los ejes de cada pieza (se ocultan con la casilla «Ejes de las piezas»), los recursos de GPU vivos (geometrías, texturas y programas, para vigilar fugas), el coste del último fotograma (llamadas de dibujo y triángulos) y el encuadre del rig (su caja proyectada en el lienzo, en fracciones de 0 a 1 desde arriba y desde la izquierda, con el progreso del fotograma medido y un número de muestra). En este modo la cámara no gira sola, el robot no se balancea y el entorno no se anima, de modo que las capturas solo dependen de las poses; al mover el deslizador la cámara pasa al encuadre de robot y se queda fija; y el lienzo conserva su búfer de dibujo (`preserveDrawingBuffer`) para que las pruebas puedan leer sus píxeles.
 
-## Requisitos
+## Ejecutarlo en local
 
-- Node.js 24 (ver `.nvmrc`) y npm 11.
-
-## Instalación
+Requisitos: Node.js 24 (ver `.nvmrc`) y npm 11.
 
 ```bash
 npm ci
-cp .env.example .env.local   # variables públicas de Supabase (sin ellas no hay hangar)
-npx playwright install chromium   # solo para las pruebas E2E
+cp .env.example .env.local        # rellena las variables públicas de Supabase (sin ellas no hay hangar)
+npm run dev                       # http://localhost:3000
 ```
 
-Desarrollo local: `npm run dev` y abre `http://localhost:3000`.
+Variables de entorno (por su nombre; los valores no van en el repositorio y `.env*` está ignorado por git):
+
+| Variable | Dónde | Para qué |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Aplicación (y Vercel) | URL del proyecto de Supabase. |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Aplicación (y Vercel) | Clave publicable del proyecto. |
+| `E2E_USER_EMAIL`, `E2E_USER_PASSWORD` | Solo pruebas | Usuario de las E2E del hangar con sesión. |
+| `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL`, `RLS_USER_B_PASSWORD` | Solo pruebas | Dos usuarios para la prueba de RLS. |
+
+Fuentes de la maqueta (Space Grotesk, Inter y JetBrains Mono) servidas por la propia aplicación desde los paquetes de Fontsource: ni el build ni la página dependen de red.
 
 ## Scripts
 
 | Script | Qué hace |
 |---|---|
-| `npm run typecheck` | Comprueba los tipos con `tsc --noEmit`. |
+| `npm run dev` | Servidor de desarrollo. |
+| `npm run typecheck` | Comprueba los tipos con `tsc --noEmit` (TypeScript estricto). |
 | `npm run lint` | ESLint sobre todo el proyecto, sin avisos permitidos (`--max-warnings=0`). |
-| `npm test` | Pruebas unitarias con Vitest (una sola ejecución). |
-| `npm run test:rls` | Prueba de RLS contra el proyecto real de Supabase con dos usuarios de prueba (Vitest, separada de `npm test`). Necesita `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL` y `RLS_USER_B_PASSWORD` en el entorno; si falta alguna, se omite y lo avisa. Borra los datos que crea (prefijo `RLS `). |
+| `npm test` | Pruebas unitarias con Vitest. |
+| `npm run test:rls` | Prueba de RLS contra el proyecto real de Supabase con dos usuarios (ver «Pruebas»). |
 | `npm run build` | Build de producción con `next build`. |
-| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. El hangar se prueba en los dos: sin sesión siempre (`hangar-sin-sesion.spec.ts`) y con sesión (`hangar.spec.ts`) solo con las variables públicas de Supabase y `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`; si faltan, se omiten con un mensaje. Las pruebas con sesión borran lo que crean (prefijo `E2E `). Las variables se leen del entorno del proceso: el build las incluye si están definidas al construir. En local, si ya hay un servidor en el puerto 3100 se reutiliza tal cual, así que debe estar construido con las mismas variables que la prueba. En el CI la suite se reparte en fragmentos (`--shard`) que se ejecutan en paralelo (ver «Pruebas E2E: resolución y tiempos»). |
+| `npm run start` | Sirve el build de producción. |
+| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado. Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100 (y lo reutiliza si ya está en marcha: debe estar construido con las mismas variables que la prueba). |
+| `npm run e2e:prod` | El subconjunto de las E2E marcado como `@produccion`, contra `BASE_URL` o, si no está definida, contra el despliegue de producción. |
 
-## Pruebas E2E: resolución y tiempos
+## Pruebas
+
+### Unitarias (Vitest)
+
+`npm test` cubre la lógica pura: para cada rig, que cada pieza tiene pose de vehículo y de robot, que `poseAt` en 0 y en 1 da esas poses, que no hay `NaN` ni infinitos en un barrido de 0 a 1 y que las ventanas están dentro de `[0, 1]`; el remapeo del ritmo épico (monótono, de 0 a 0 y de 1 a 1); la validación de colores y del esquema del hangar; los acabados y sus kits; el encuadre y la lente de móvil (también con los rigs reales: el vehículo y el robot caben en la zona visible de un teléfono); la calidad adaptable; el tiempo de los avisos; el sonido; y el director de la escena (la cámara épica termina en su plano final aunque la ida no dibuje fotogramas).
+
+### E2E (Playwright)
+
+`npm run e2e` prueba la aplicación en Chromium sin interfaz con WebGL por software (SwiftShader, habilitado de forma explícita en `playwright.config.ts`), en tres proyectos: `escritorio`, `escritorio-real` (pruebas finas a tamaño real) y `movil` (Pixel 7 emulado, táctil). Las comprobaciones visuales son diferencias de píxeles entre capturas del lienzo (vehículo frente a robot, dos momentos de la animación, un color o un acabado distintos), nunca comparaciones con una imagen de referencia, porque el render cambia según la GPU. Las pruebas comprueban también que no hay errores en la consola del navegador.
+
+| Archivo | Qué comprueba |
+|---|---|
+| `transform.spec.ts` | WebGL 2 y contenido en el lienzo; transformación con el botón y con la barra espaciadora, con la duración del ritmo épico; vehículo y robot distintos; deslizador de diagnóstico; movimiento reducido (escritorio y móvil). |
+| `acabados.spec.ts`, `acabados-movil.spec.ts` | Los siete acabados en escritorio (capturas, redibujado limpio del cómic, recursos de GPU liberados al cambiar, axe) y tres en móvil con la calidad reducida. |
+| `moto-*.spec.ts`, `camion-caza-*.spec.ts` | Cada vehículo con los siete acabados (transformación con capturas, colores por zona) y, en móvil, con tres. |
+| `colores-escritorio.spec.ts`, `interfaz-escritorio.spec.ts` | Colores por zona y paletas; atajos; validación del hexadecimal; telemetría; sonido con Web Audio; acento de la interfaz. |
+| `interfaz-movil.spec.ts`, `hoja-movil.spec.ts` | Barra compacta (controles esenciales a la vista, alto máximo de la barra) y hoja de acabado y colores: abrirla, cambiar acabado, color y paleta, y cerrarla al tocar fuera, con Escape y al transformar, con el foco de vuelta al acceso que la abrió; axe con la hoja abierta y cerrada. |
+| `encuadre-movil.spec.ts` | En el Pixel 7 y en un teléfono de 360 × 740, los cuatro vehículos en pose de vehículo y su robot con la cámara épica final caben entre la telemetría y la barra, con margen. Se mide con la caja del rig que publica el diagnóstico (muestras frescas), no con píxeles. |
+| `horizontal-movil.spec.ts` | Pixel 7 en horizontal: sin desplazamiento horizontal, controles a la vista, el camión entero por encima de la barra, la hoja dentro de la pantalla y la transformación completa. |
+| `a11y.spec.ts` | axe sin violaciones `serious` ni `critical` (vehículo, robot, tres acabados, editor o hoja abiertos), nombre accesible en todos los controles y recorrido completo con el teclado con el foco visible. |
+| `hangar-sin-sesion.spec.ts` | Hangar e inicio de sesión sin sesión, con y sin Supabase; teclado y foco en las ventanas; axe. |
+| `hangar.spec.ts` | Hangar con sesión contra el proyecto real (solo con las variables de Supabase y del usuario de las E2E; si faltan, se omite con un mensaje): guardar con nombre con acentos, recargar, cargar, contar la transformación y borrar. Borra lo que crea (prefijo `E2E `). |
+
+**Contra producción.** `npm run e2e:prod` ejecuta el subconjunto marcado con `@produccion` (`tests/e2e/utils/production.ts`) en escritorio y en móvil: carga sin errores de consola, los cuatro vehículos se transforman y vuelven con el acabado por defecto, un cambio de colores con paleta, el hangar con sesión (guardar, recargar, cargar y borrar) y axe. Sin `BASE_URL` prueba `https://mechashift.vercel.app`; con `BASE_URL` prueba esa URL (por ejemplo, una vista previa o un build local). Necesita las variables del usuario de las E2E para la prueba del hangar, que deja su hangar como estaba (vacío).
+
+### RLS
+
+`npm run test:rls` (Vitest, separado de `npm test`) inicia sesión con dos usuarios de prueba contra el proyecto real y comprueba que el usuario B no puede leer, modificar ni borrar los vehículos del usuario A. Necesita las variables públicas de Supabase y las de los dos usuarios; si falta alguna, se omite y lo avisa. Borra los datos que crea (prefijo `RLS `). La migración también tiene un banco de pruebas SQL con Docker que no toca ningún proyecto: ver `supabase/tests/README.md`.
+
+### Pruebas E2E: resolución y tiempos
 
 Con WebGL por software (SwiftShader) el coste de cada fotograma crece con los píxeles del lienzo. Para que la suite tarde menos, las pruebas emulan un navegador con menor densidad de píxeles (`deviceScaleFactor` en `playwright.config.ts`); la aplicación no cambia ni sabe que la prueban: lee `window.devicePixelRatio` como en cualquier navegador y renderiza su lienzo con esa densidad. La ventana en píxeles CSS es la de siempre, así que la maquetación, el encuadre y el nivel de calidad de los efectos no cambian.
 
@@ -116,7 +187,7 @@ Con WebGL por software (SwiftShader) el coste de cada fotograma crece con los p�
 |---|---|---|---|---|
 | `escritorio` | 1280 × 720 | 0,5 | 640 × 360 | Todas las de escritorio salvo las de tamaño real |
 | `escritorio-real` | 1280 × 720 | 1 | 1280 × 720 | Las de la etiqueta `@tamano-real` (lista en `playwright.config.ts`) |
-| `movil` (Pixel 7) | 412 × 839 | 0,75 | 309 × 629 | Todas las de móvil |
+| `movil` (Pixel 7) | 412 × 839 | 0,75 | 309 × 629 | Todas las de móvil (las de encuadre y horizontal cambian la ventana a 360 × 740 y 863 × 360) |
 
 A tamaño real quedan las pruebas finas, que dependen de pocos píxeles: las cuatro zonas de color de cada vehículo con el acabado low-poly (la zona Luces en vehículo son unos pocos píxeles), el contorno del cómic que se redibuja limpio (`autoClear`) y el encuadre de la cámara épica por arriba del camión y del caza. También la prueba del hangar con sesión que comprueba el aviso «cargado en el taller», por un efecto de la densidad 0,5 en SwiftShader (detalle en el comentario de la configuración). Cada prueba con capturas anota el tamaño del lienzo y comprueba que corresponde a su proyecto.
 
@@ -134,7 +205,7 @@ Umbrales de píxeles a la nueva resolución (medidos en Windows con SwiftShader,
 | `MIN_PALETTE_DIFF_RATIO` (paleta) | > 0,01 | 0,0515 | 0,0540 | — | ×5,4 |
 | `MIN_TOP_MARGIN` (robot por debajo del borde superior) | > 0,02 | camión 0,063, caza 0,043; móvil 0,194–0,254 | móvil 0,194–0,254 | camión 0,063, caza 0,043 | ×2,1 (caza) |
 
-Ningún umbral cambia. El encuadre (`MIN_TOP_MARGIN`) se mide con la caja del rig proyectada, no con píxeles, y da los mismos valores a cualquier resolución.
+Ningún umbral cambia. El encuadre (`MIN_TOP_MARGIN`) se mide con la caja del rig proyectada, no con píxeles, y da los mismos valores a cualquier resolución. Los valores de móvil de esta tabla son los de la tarea 05c, antes de la barra compacta y de la lente de móvil (tarea 06), que bajan el robot a la zona entre la telemetría y la barra.
 
 Tiempo de la suite E2E en el CI (suma de las duraciones de todas las pruebas y fragmento más largo):
 
@@ -156,3 +227,28 @@ Medida en WSL (Ubuntu, 4 CPU con `taskset`, como el CI, sin variables de Supabas
 | Colores por zona (6 a resolución reducida) | 36,4–130,0 s | 23,7–56,2 s | ×0,34–0,70 |
 | Pruebas a tamaño real (cómic y colores low-poly) | 35,3 y 40,7 s | 33,1 y 39,6 s | ×0,94–0,97 |
 | Móvil (moto, 3 acabados) | 14,2–19,8 s | 12,6–13,3 s | ×0,63–0,93 |
+
+## Integración continua y despliegue
+
+- **CI** (GitHub Actions, `.github/workflows/ci.yml`), en cada push y pull request: tipos, lint, pruebas unitarias y build; la suite E2E completa repartida en 22 fragmentos en paralelo (sin variables de Supabase: las pruebas con sesión se omiten); y gitleaks sobre todo el historial.
+- **Despliegue** en Vercel, enlazado a la rama `main`: cada fusión en `main` se despliega sola en producción. En Vercel solo están las dos variables públicas de Supabase.
+- **Ramas**: una por tarea (`tarea/NN-nombre`), fusionada en `main` con merge commit cuando la revisión y el CI están en verde.
+
+## Flujo de trabajo con agentes
+
+El proyecto se ha desarrollado con Claude Code y tres papeles, definidos en el repositorio:
+
+- **Orquestador** (`CLAUDE.md`): no programa. Divide el trabajo en tareas pequeñas con criterios de aceptación observables (`docs/agents/tasks/NN-*.md`), reparte el trabajo y decide cuándo una tarea está terminada.
+- **Develop** (`.claude/agents/develop.md`): implementa la tarea con sus pruebas y entrega el resultado de typecheck, lint, build y pruebas.
+- **Testing** (`.claude/agents/testing.md`): verifica la entrega contra diez directrices numeradas (G1–G10: tipos, lint, build, unitarias, comportamiento en el navegador, secretos, seguridad de datos, accesibilidad, sin marcas y criterios con evidencia), comprueba que sus comprobaciones son capaces de fallar con mutaciones en una copia del proyecto y escribe un informe `PASS` o `FAIL` en `docs/agents/reviews/NN-rM.md`.
+
+Si Testing emite `FAIL`, Develop corrige en la ronda siguiente; como mucho tres rondas por tarea antes de escalar al responsable del proyecto. Una tarea solo se cierra con `PASS`. `docs/agents/LOG.md` registra cada ronda con su veredicto y su informe, incluidos los ciclos reales `FAIL → corrección → PASS`. Las decisiones de diseño (acabados, ritmo e interfaz) están en `docs/design/` y son la especificación visual.
+
+## Limitaciones conocidas
+
+- **Solo probado en Chromium**, y con WebGL por software en las pruebas automáticas. El rendimiento en GPU reales y en teléfonos reales no está medido en el CI; la calidad reducida y el límite de densidad de píxeles se basan en el tamaño de la pantalla y el tipo de puntero, no en una medida del dispositivo.
+- **Encuadre en móvil prudente**: la lente se calcula para que el rig quepa visto desde cualquier acimut y también tras una vuelta (la cámara queda más cerca), así que en algunos ángulos el vehículo se ve algo más pequeño de lo necesario. Si el usuario acerca la cámara con los dedos, el rig puede salirse de la zona visible.
+- **La hoja de acabado y colores tapa el vehículo** mientras está abierta en teléfonos pequeños y en horizontal (en horizontal se desplaza por dentro); se cierra al tocar la escena o al transformar.
+- **Sin confirmación por correo** en el registro, por decisión de producto; cualquiera puede crear una cuenta.
+- **Contador de transformaciones** editable por su propio dueño con una llamada directa a la API (ver «Hangar y Supabase»).
+- **Diagnóstico en producción**: `?debug=1` está disponible para cualquiera, por diseño; solo muestra datos de la propia escena.

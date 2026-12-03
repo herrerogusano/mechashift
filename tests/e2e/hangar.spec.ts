@@ -18,9 +18,10 @@ import {
   signInThroughUI,
   signOutThroughUI,
 } from "./utils/garage";
+import { productionDetails } from "./utils/production";
 import { sizeDetails } from "./utils/resolution";
 import { openScene, STATE_TIMEOUT, waitForFinish } from "./utils/transform";
-import { openColorEditor, typeHex } from "./utils/ui";
+import { closeColorEditor, openColorEditor, showFinishOptions, typeHex } from "./utils/ui";
 
 /**
  * Hangar con sesión contra el proyecto real de Supabase (proyectos
@@ -62,7 +63,7 @@ test.describe("hangar con sesión (proyecto real)", () => {
   // (ver `playwright.config.ts`). En móvil (densidad 0,75) no pasa: el proyecto «movil» no filtra por
   // la etiqueta, así que allí se ejecuta a su densidad reducida aunque el informe muestre `@tamano-real`
   // (las etiquetas son fijas por prueba y no pueden depender del proyecto).
-  test("guardar, recargar y persistir, cargar, contar la transformación y borrar", sizeDetails(true), async ({ page }, testInfo) => {
+  test("guardar, recargar y persistir, cargar, contar la transformación y borrar", productionDetails(...sizeDetails(true).tag), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const name = `${E2E_PREFIX}Ñandú ágil ${testInfo.project.name} ${Date.now().toString(36)}`;
     expect([...name].length).toBeLessThanOrEqual(40);
@@ -71,12 +72,13 @@ test.describe("hangar con sesión (proyecto real)", () => {
     await signInThroughUI(page, scene);
 
     // Combinación: Cómic con dos colores propios (uno escrito en minúsculas).
+    await showFinishOptions(page);
     await finishRadio(page, "comic").click();
     await waitForFinish(scene, "comic");
     await openColorEditor(page);
     await typeHex(page, "Carrocería", "#12ab9f");
     await typeHex(page, "Luces", "FFEE00");
-    await page.getByRole("button", { name: "Cerrar colores" }).click();
+    await closeColorEditor(page);
     const colors = (await scene.getAttribute("data-colors")) ?? "";
     expect(colors.split(",")[0]).toBe("#12AB9F");
     expect(colors.split(",")[3]).toBe("#FFEE00");
@@ -175,12 +177,13 @@ test.describe("hangar con sesión (proyecto real)", () => {
     await signInThroughUI(page, scene);
 
     // Combinación: moto infernal con dos colores propios (uno en minúsculas).
+    await showFinishOptions(page);
     await finishRadio(page, "infernal").click();
     await waitForFinish(scene, "infernal");
     await openColorEditor(page);
     await typeHex(page, "Acento", "#a1b2c3");
     await typeHex(page, "Luces", "00FF88");
-    await page.getByRole("button", { name: "Cerrar colores" }).click();
+    await closeColorEditor(page);
     const colors = (await scene.getAttribute("data-colors")) ?? "";
     expect(colors.split(",")[2]).toBe("#A1B2C3");
     expect(colors.split(",")[3]).toBe("#00FF88");
@@ -243,12 +246,13 @@ test.describe("hangar con sesión (proyecto real)", () => {
       // Vehículo con el atajo, acabado y dos colores propios (uno en minúsculas).
       await page.keyboard.press(entry.key);
       await expect(scene).toHaveAttribute("data-vehicle", entry.id);
+      await showFinishOptions(page);
       await finishRadio(page, entry.finish).click();
       await waitForFinish(scene, entry.finish);
       await openColorEditor(page);
       await typeHex(page, "Acento", entry.accent);
       await typeHex(page, "Luces", entry.lights);
-      await page.getByRole("button", { name: "Cerrar colores" }).click();
+      await closeColorEditor(page);
       const colors = (await scene.getAttribute("data-colors")) ?? "";
       expect(colors.split(",")[2]).toBe(entry.accent.toUpperCase());
       expect(colors.split(",")[3]).toBe(`#${entry.lights}`);
