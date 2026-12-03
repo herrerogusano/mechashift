@@ -18,6 +18,7 @@ import {
   signInThroughUI,
   signOutThroughUI,
 } from "./utils/garage";
+import { sizeDetails } from "./utils/resolution";
 import { openScene, STATE_TIMEOUT, waitForFinish } from "./utils/transform";
 import { openColorEditor, typeHex } from "./utils/ui";
 
@@ -56,7 +57,10 @@ test.describe("hangar con sesión (proyecto real)", () => {
     await data.auth.signOut();
   });
 
-  test("guardar, recargar y persistir, cargar, contar la transformación y borrar", async ({ page }, testInfo) => {
+  // En escritorio, a tamaño real: con la densidad 0,5, axe en el hangar deja ocupado el proceso de la GPU
+  // de SwiftShader y el clic en «Cargar» se para 4–6 s, más que los 5 s del aviso «cargado en el taller»
+  // (ver `playwright.config.ts`). En móvil (densidad 0,75) no pasa.
+  test("guardar, recargar y persistir, cargar, contar la transformación y borrar", sizeDetails(true), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const name = `${E2E_PREFIX}Ñandú ágil ${testInfo.project.name} ${Date.now().toString(36)}`;
     expect([...name].length).toBeLessThanOrEqual(40);

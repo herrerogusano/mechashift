@@ -106,4 +106,50 @@ Desarrollo local: `npm run dev` y abre `http://localhost:3000`.
 | `npm test` | Pruebas unitarias con Vitest (una sola ejecución). |
 | `npm run test:rls` | Prueba de RLS contra el proyecto real de Supabase con dos usuarios de prueba (Vitest, separada de `npm test`). Necesita `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL` y `RLS_USER_B_PASSWORD` en el entorno; si falta alguna, se omite y lo avisa. Borra los datos que crea (prefijo `RLS `). |
 | `npm run build` | Build de producción con `next build`. |
-| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. El hangar se prueba en los dos: sin sesión siempre (`hangar-sin-sesion.spec.ts`) y con sesión (`hangar.spec.ts`) solo con las variables públicas de Supabase y `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`; si faltan, se omiten con un mensaje. Las pruebas con sesión borran lo que crean (prefijo `E2E `). Las variables se leen del entorno del proceso: el build las incluye si están definidas al construir. En local, si ya hay un servidor en el puerto 3100 se reutiliza tal cual, así que debe estar construido con las mismas variables que la prueba. En el CI la suite se reparte en ocho fragmentos (`--shard`) que se ejecutan en paralelo. |
+| `npm run e2e` | Pruebas E2E con Playwright en escritorio y móvil emulado (Chromium con WebGL por software). Si `BASE_URL` está definida, prueba esa URL; si no, construye y arranca el servidor de producción local en el puerto 3100. Los siete acabados y los colores por zona se prueban en escritorio (`acabados.spec.ts` y `*-escritorio.spec.ts`); tres acabados y la interfaz táctil, en móvil (`*-movil.spec.ts`); la transformación y la accesibilidad, en los dos. El hangar se prueba en los dos: sin sesión siempre (`hangar-sin-sesion.spec.ts`) y con sesión (`hangar.spec.ts`) solo con las variables públicas de Supabase y `E2E_USER_EMAIL` y `E2E_USER_PASSWORD`; si faltan, se omiten con un mensaje. Las pruebas con sesión borran lo que crean (prefijo `E2E `). Las variables se leen del entorno del proceso: el build las incluye si están definidas al construir. En local, si ya hay un servidor en el puerto 3100 se reutiliza tal cual, así que debe estar construido con las mismas variables que la prueba. En el CI la suite se reparte en fragmentos (`--shard`) que se ejecutan en paralelo (ver «Pruebas E2E: resolución y tiempos»). |
+
+## Pruebas E2E: resolución y tiempos
+
+Con WebGL por software (SwiftShader) el coste de cada fotograma crece con los píxeles del lienzo. Para que la suite tarde menos, las pruebas emulan un navegador con menor densidad de píxeles (`deviceScaleFactor` en `playwright.config.ts`); la aplicación no cambia ni sabe que la prueban: lee `window.devicePixelRatio` como en cualquier navegador y renderiza su lienzo con esa densidad. La ventana en píxeles CSS es la de siempre, así que la maquetación, el encuadre y el nivel de calidad de los efectos no cambian.
+
+| Proyecto | Ventana (px CSS) | Densidad | Lienzo (px) | Pruebas |
+|---|---|---|---|---|
+| `escritorio` | 1280 × 720 | 0,5 | 640 × 360 | Todas las de escritorio salvo las de tamaño real |
+| `escritorio-real` | 1280 × 720 | 1 | 1280 × 720 | Las de la etiqueta `@tamano-real` (lista en `playwright.config.ts`) |
+| `movil` (Pixel 7) | 412 × 839 | 0,75 | 309 × 629 | Todas las de móvil |
+
+A tamaño real quedan las pruebas finas, que dependen de pocos píxeles: las cuatro zonas de color de cada vehículo con el acabado low-poly (la zona Luces en vehículo son unos pocos píxeles), el contorno del cómic que se redibuja limpio (`autoClear`) y el encuadre de la cámara épica por arriba del camión y del caza. También la prueba del hangar con sesión que comprueba el aviso «cargado en el taller», por un efecto de la densidad 0,5 en SwiftShader (detalle en el comentario de la configuración). Cada prueba con capturas anota el tamaño del lienzo y comprueba que corresponde a su proyecto.
+
+Umbrales de píxeles a la nueva resolución (medidos en Windows con SwiftShader, mínimo de todas las pruebas que usan cada umbral; capturas reescaladas a 256 px de ancho):
+
+| Umbral | Valor | Antes (CI, tamaño real) | Ahora, resolución reducida | Ahora, tamaño real | Margen |
+|---|---|---|---|---|---|
+| `MIN_NON_UNIFORM_RATIO` (lienzo con contenido) | > 0,05 | 0,2101 | 0,2186 | 0,2173 | ×4,3 |
+| `MIN_STATE_DIFF_RATIO` (vehículo frente a robot, también con la misma cámara y con los ojos apagados) | > 0,05 | 0,1038 | 0,1120 | 0,1657 | ×2,2 |
+| `MIN_ANIMATION_DIFF_RATIO` (dos capturas de la ida) | > 0,01 | 0,3076 | 0,3214 | 0,3297 | ×32 |
+| `MAX_REDRAW_DIFF_RATIO` (robot redibujado tras pasar por vehículo) | < 0,01 | 0,0000 | 0,0000 | 0,0000 | — |
+| `MIN_FINISH_DIFF_RATIO` (dos acabados distintos) | > 0,2 | 0,5857 | 0,5888 | — | ×2,9 |
+| `MIN_ZONE_DIFF_RATIO` (cambio de una zona de color; el mínimo es Luces en vehículo) | > 0,0008 | 0,0013 | 0,0015 | 0,0013 | ×1,6 (real) y ×1,9 (reducida) |
+| `MAX_NOISE_DIFF_RATIO` (dos capturas quietas sin cambios) | ≤ 0,0002 | 0,0000 | 0,0000 | 0,0000 | — |
+| `MIN_PALETTE_DIFF_RATIO` (paleta) | > 0,01 | 0,0515 | 0,0540 | — | ×5,4 |
+| `MIN_TOP_MARGIN` (robot por debajo del borde superior) | > 0,02 | camión 0,063, caza 0,043; móvil 0,194–0,254 | móvil 0,194–0,254 | camión 0,063, caza 0,043 | ×2,1 (caza) |
+
+Ningún umbral cambia. El encuadre (`MIN_TOP_MARGIN`) se mide con la caja del rig proyectada, no con píxeles, y da los mismos valores a cualquier resolución.
+
+Tiempo de la suite E2E en el CI (suma de las duraciones de todas las pruebas y fragmento más largo):
+
+| | Fragmentos | Suite (suma de pruebas) | Fragmento más largo | Fuente |
+|---|---|---|---|---|
+| Antes (tarea 05b) | 20 | 91,8 min | 14 min 50 s de trabajo (7/20, con 13,7 min de pruebas) | CI, ejecución `47028099606`, intento 2 |
+| Después, estimación | 22 | unos 55 min | unos 6,6 min de pruebas (más ~1,2 min de preparación del trabajo) | Duración de cada prueba en el CI de la 05b por la razón medida en WSL (abajo) |
+| Después, medido | 22 | pendiente | pendiente | CI de la rama de la tarea 05c (dos ejecuciones con el mismo commit) |
+
+Medida en WSL (Ubuntu, 4 CPU con `taskset`, como el CI, sin variables de Supabase) de un subconjunto representativo, el mismo antes y después: `acabados.spec.ts` (20 pruebas de escritorio), `colores-escritorio.spec.ts` (7) y `moto-movil.spec.ts` (3).
+
+| Subconjunto (30 pruebas) | Antes | Después | Cambio |
+|---|---|---|---|
+| Suma de las pruebas | 26,1 min | 15,2 min | −42 % |
+| Acabados: transformación con capturas (6 a resolución reducida) | 44,8–102,6 s | 28,3–64,7 s | ×0,50–0,75 |
+| Colores por zona (6 a resolución reducida) | 36,4–130,0 s | 23,7–56,2 s | ×0,34–0,70 |
+| Pruebas a tamaño real (cómic y colores low-poly) | 35,3 y 40,7 s | 33,1 y 39,6 s | ×0,94–0,97 |
+| Móvil (moto, 3 acabados) | 14,2–19,8 s | 12,6–13,3 s | ×0,63–0,93 |

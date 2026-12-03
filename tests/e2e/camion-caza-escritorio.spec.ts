@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES, readGpuMemory, type GpuMemory } from "./utils/finishes";
+import { checkCanvasResolution, sizeDetails } from "./utils/resolution";
 import { openScene, readStateTransitions, recordStateTransitions, statesOnly, STATE_TIMEOUT } from "./utils/transform";
 import { checkTransformCycle, MIN_TOP_MARGIN, readRigBounds, vehicle, VEHICLES, type VehicleId } from "./utils/vehicles";
 
@@ -134,11 +135,12 @@ test.describe("camión y caza en escritorio", () => {
 
   // El acabado con el campo de visión más cerrado (metálico, 28°) es el que más aprieta el encuadre.
   for (const id of NEW_VEHICLES) {
-    test(`${vehicle(id).name.toLowerCase()}: con la cámara épica final, el robot cabe por arriba en escritorio`, async ({
+    test(`${vehicle(id).name.toLowerCase()}: con la cámara épica final, el robot cabe por arriba en escritorio`, sizeDetails(true), async ({
       page,
     }, testInfo) => {
       const errors = collectBrowserErrors(page);
       const scene = await openScene(page, `/?vehicle=${id}&finish=metalico-pulido&debug=1`, { stableFrames: false });
+      await checkCanvasResolution(page, scene, testInfo);
       await page.getByRole("button", { name: "Transformar" }).click();
       await expect(scene).toHaveAttribute("data-transform-state", "robot", { timeout: STATE_TIMEOUT });
       const bounds = await readRigBounds(page);

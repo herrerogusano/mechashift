@@ -379,4 +379,6 @@ export const BIKE_RIG: Rig = {
       [-0.26, 1.5, 0.12],
     ] as const
   ).map(([x, y, z]) => [x, y - BIKE_LEG_TRIM, z] as const),
+  // El robot de la moto mide como el del coche: el mismo encuadre épico.
+  cameraScale: 1,
 };

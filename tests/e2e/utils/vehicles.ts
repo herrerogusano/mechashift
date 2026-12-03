@@ -12,6 +12,7 @@ import {
   statesOnly,
   STATE_TIMEOUT,
 } from "./transform";
+import { checkCanvasResolution } from "./resolution";
 import { farthestColor, openColorEditor, readColors, typeHex, ZONE_INDEX, ZONES, type ZoneId } from "./ui";
 
 /**
@@ -62,6 +63,8 @@ const EYES_OFF_PROGRESS = "0.89";
 /**
  * Cambio mínimo al cambiar el color de una zona: el del coche y la moto, unos
  * 30 píxeles de la captura de 256 px de ancho.
+ * Medido con el lienzo a 640 × 360 (todos los acabados salvo el low-poly): Luces
+ * 0,0015–0,87 en el camión y el caza; a tamaño real (low-poly), 0,0014 y 0,0021.
  */
 const MIN_ZONE_DIFF_RATIO = 0.0008;
 /** Diferencia máxima entre dos capturas quietas seguidas sin cambiar nada (control de ruido). */
@@ -97,6 +100,7 @@ async function seek(page: Page, scene: Locator, progress: "0" | "1" | typeof EYE
  */
 export async function checkTransformCycle(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
   const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await checkCanvasResolution(page, scene, testInfo);
   await expect(scene).toHaveAttribute("data-vehicle", id);
   await expect(scene).toHaveAttribute("data-finish", finishId);
 
@@ -166,6 +170,7 @@ async function changeZone(page: Page, scene: Locator, zone: ZoneId, label: strin
  */
 export async function checkZoneColors(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
   const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await checkCanvasResolution(page, scene, testInfo);
   await expect(scene).toHaveAttribute("data-vehicle", id);
   await openColorEditor(page);
   let previous = await settled(page, scene);
@@ -238,6 +243,7 @@ export async function readRigBounds(page: Page): Promise<ScreenBounds> {
  */
 export async function checkMobileCycle(page: Page, testInfo: TestInfo, id: VehicleId, finishId: string): Promise<void> {
   const scene = await openScene(page, `/?vehicle=${id}&finish=${finishId}&debug=1`, { stableFrames: false });
+  await checkCanvasResolution(page, scene, testInfo);
   await expect(scene).toHaveAttribute("data-vehicle", id);
   await expect(scene).toHaveAttribute("data-finish", finishId);
   await expect(scene).toHaveAttribute("data-quality", "low");

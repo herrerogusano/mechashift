@@ -113,7 +113,8 @@ export function describeRigContract(name: string, contract: RigContract): void {
       expect(rig.wheelPartIds.length).toBeGreaterThan(0);
       expect(rig.handPartIds).toHaveLength(2);
       expect(rig.lockJoints.length).toBeGreaterThan(0);
-      expect(rig.cameraScale ?? 1).toBeGreaterThanOrEqual(1);
+      expect(Number.isFinite(rig.cameraScale)).toBe(true);
+      expect(rig.cameraScale).toBeGreaterThanOrEqual(1);
     });
 
     it("solo usa ranuras de color conocidas, y las luces (zona Luces) están en la ranura glow", () => {
