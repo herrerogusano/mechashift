@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForAnimationFrames } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES } from "./utils/finishes";
+import { checkCanvasResolution, FULL_SIZE_FINISH, sizeDetails } from "./utils/resolution";
 import { diffRatio, type RgbaImage } from "./utils/pixels";
 import { captureWhenSettled, openScene, SLOW_SETTLE_TIMEOUT } from "./utils/transform";
 import { farthestColor, openColorEditor, readColors, typeHex, ZONE_INDEX, ZONES, type ZoneId } from "./utils/ui";
@@ -22,6 +23,8 @@ const COLOR_TEST_TIMEOUT = 240_000;
  * Cambio mínimo al cambiar el color de una zona: el del coche, unos 30 píxeles
  * de la captura de 256 px de ancho. La zona con menos superficie es Luces en la
  * moto (faro y piloto).
+ * Medido con el lienzo a 640 × 360 (todos los acabados salvo el low-poly): Luces
+ * 0,0016–0,56; a tamaño real (low-poly), 0,0014. Mismo umbral.
  */
 const MIN_ZONE_DIFF_RATIO = 0.0008;
 /** Diferencia máxima entre dos capturas quietas seguidas sin cambiar nada (control de ruido). */
@@ -50,11 +53,12 @@ test.describe("colores por zona de la moto en los siete acabados", () => {
   test.describe.configure({ timeout: COLOR_TEST_TIMEOUT });
 
   for (const finish of FINISHES) {
-    test(`moto · ${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, async ({
+    test(`moto · ${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, sizeDetails(finish.id === FULL_SIZE_FINISH), async ({
       page,
-    }) => {
+    }, testInfo) => {
       const errors = collectBrowserErrors(page);
       const scene = await openScene(page, `/?vehicle=bike&finish=${finish.id}&debug=1`, { stableFrames: false });
+      await checkCanvasResolution(page, scene, testInfo);
       await expect(scene).toHaveAttribute("data-vehicle", "bike");
       await openColorEditor(page);
       let previous = await settled(page, scene);

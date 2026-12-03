@@ -33,6 +33,15 @@ jobs:
     # que se ejecutan en paralelo; entre todos cubren todas las pruebas.
     name: E2E (Playwright, escritorio y móvil, ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
+    # Imagen oficial de Playwright, con Chromium y sus dependencias del sistema ya instaladas.
+    # Antes se instalaban en cada trabajo con `playwright install --with-deps`, que baja ~35 MB
+    # de paquetes con apt desde el espejo de Ubuntu del ejecutor: en la ejecución 47054680091
+    # (tarea 05c) ese paso tardó 10 min 55 s en el fragmento 14/22 (35,1 MB a 55,3 kB/s), con
+    # sus pruebas en 3,4 min; en el resto, 18–38 s. En la 05b-r2 ese mismo paso falló una vez
+    # (`Installation process exited with code: 100`). La versión de la imagen debe ser la de
+    # `@playwright/test` en `package.json`; el primer paso lo comprueba.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-resolute
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -45,7 +54,20 @@ jobs:
         # Con el camión y el caza (tarea 05b, 143 pruebas, unos 104 min en serie) se pasa a 20.
         # Estimación con duraciones medidas en Linux con 4 CPU: los fragmentos con las pruebas de
         # colores y transformación del camión y del caza (seguidas) rondan los 12 min de pruebas.
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+        # Tarea 05c: las pruebas renderizan a menor resolución (ver `playwright.config.ts`) y se pasa
+        # a 22 fragmentos. En el CI de la 05b la suite sumaba 91,8 min y el fragmento más largo
+        # 13,7 min de pruebas (14 min 50 s de trabajo). Estimación por prueba (duración del CI de
+        # la 05b por la razón medida en WSL con 4 CPU antes y después): unos 55 min de suite y
+        # 6,6 min de pruebas en el fragmento más largo, el de los ciclos del camión y el caza. Con
+        # 20 fragmentos ese máximo baja solo a 7,9–8,5 min según dónde caigan los cortes; con 22 es
+        # de 6,6 min aunque se añada o quite una prueba antes de ellos. Medido en el CI (ejecución
+        # 47054680091): suite de 48,6 min y, como mucho, 5,3 min de pruebas por fragmento (8/22, con
+        # 6 min 15 s de trabajo); el 14/22 duró 14 min 57 s por la instalación de dependencias, no
+        # por sus pruebas (3,4 min): ver `container`. Con la imagen de Playwright (ejecución 47059434763,
+        # commit 3390fdb), sin paso de instalación y unos 30 s de arranque del contenedor: el más
+        # largo es el 8/22, con 5 min 39 s (intento 1) y 6 min 43 s (intento 2); suite de 49,5 min
+        # en el intento 2.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -53,8 +75,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Instalar Chromium de Playwright con sus dependencias
-        run: npx playwright install --with-deps chromium
+      - name: Comprobar que la imagen es de la misma versión de Playwright
+        run: |
+          expected="1.65.2"
+          installed="$(node -p "require('@playwright/test/package.json').version")"
+          echo "imagen ${expected} · @playwright/test ${installed}"
+          test "$installed" = "$expected"
       - run: npm run e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       # Siempre, también en verde: conserva duraciones, huecos entre fotogramas y diferencias medidas.
       - name: Subir el informe de Playwright

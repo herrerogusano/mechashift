@@ -102,7 +102,9 @@ export interface Rig {
   readonly lockJoints: readonly Vec3[];
   /**
    * Escala del encuadre final de la cámara épica (distancia y altura del punto
-   * de mira) respecto a la del coche, para robots más altos. Si falta, 1.
+   * de mira) respecto a la del coche, para robots más altos. Obligatoria: cada
+   * rig declara la suya (1 es el encuadre del coche), para que la cámara épica
+   * no use en silencio la de otro vehículo.
    */
-  readonly cameraScale?: number;
+  readonly cameraScale: number;
 }

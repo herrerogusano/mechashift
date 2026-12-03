@@ -1,10 +1,23 @@
 import gsap from "gsap";
-import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from "three";
+import {
+  BoxGeometry,
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  NoToneMapping,
+  PerspectiveCamera,
+  Scene,
+  type WebGLRenderer,
+} from "three";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EPIC_RHYTHM, epicCamera } from "@/lib/rhythm/epic";
+import { CAR_RIG } from "@/lib/rigs/car";
+import { TRUCK_RIG } from "@/lib/rigs/truck";
+import type { Rig } from "@/lib/rigs/types";
 import { initialCamera } from "@/lib/scene/framing";
 
+import type { FinishRuntime } from "./finish-runtime";
 import { SceneDirector, warmUpRender } from "./scene-director";
 import { TransformController } from "./transform-controller";
 
@@ -43,31 +56,115 @@ describe("director de la escena: cámara épica", () => {
   let controller: TransformController | null = null;
   afterEach(() => controller?.dispose());
 
-  it("al terminar la ida la cámara queda en la pose final de la trayectoria épica aunque no se haya dibujado p = 1", () => {
+  /** Renderer mínimo para montar la órbita y acoplar un acabado en Node. */
+  function fakeRenderer(): WebGLRenderer {
+    return {
+      domElement: fakeCanvas(),
+      setClearColor() {},
+      compile() {},
+      render() {},
+      getPixelRatio: () => 1,
+    } as unknown as WebGLRenderer;
+  }
+
+  /** Acabado mínimo (sin entorno, reflejos ni postproceso) con el rig dado. */
+  function fakeRuntime(rig: Rig): FinishRuntime {
+    return {
+      rig,
+      finish: {
+        renderer: { toneMapping: NoToneMapping, exposure: 1 },
+        createEnvironment: () => ({ object: new Group(), fog: null, background: null, dispose() {} }),
+        effects: { shakeMultiplier: 1, sparks: { speed: 1 } },
+      },
+    } as unknown as FinishRuntime;
+  }
+
+  function setUp() {
     controller = new TransformController();
     const director = new SceneDirector(controller);
     const camera = new PerspectiveCamera(30, 16 / 9, 0.1, 300);
-    const start = initialCamera();
-    camera.position.set(...start.position);
-    const gl = { domElement: fakeCanvas() } as unknown as WebGLRenderer;
-    const unmount = director.mount({ gl, camera, scene: undefined as never });
+    camera.position.set(...initialCamera().position);
+    const context = { gl: fakeRenderer(), camera, scene: new Scene() };
+    const unmount = director.mount(context);
+    return { controller, director, camera, context, unmount };
+  }
 
-    controller.go(1);
-    // Ningún fotograma de la escena: solo avanza la línea de tiempo, con fotogramas de más de 1 s.
+  /** Avanza la ida sin dibujar ningún fotograma de la escena, con fotogramas de más de 1 s. */
+  function runForwardWithoutFrames(transform: TransformController): void {
+    transform.go(1);
     const frames = Math.ceil((EPIC_RHYTHM.duration * 1000) / SLOW_FRAME_MS) + 1;
     for (let i = 0; i < frames; i += 1) {
       busyWait(SLOW_FRAME_MS);
       gsap.ticker.tick();
     }
-    expect(controller.getState()).toBe("robot");
+    expect(transform.getState()).toBe("robot");
+  }
 
+  /** La cámara está en la pose final de la trayectoria épica con la escala de encuadre `scale`. */
+  function expectEpicEnd(camera: PerspectiveCamera, scale: number): void {
     const end = epicCamera(1);
     const [x, y, z] = [camera.position.x, camera.position.y, camera.position.z];
     const horizontal = Math.hypot(x, z);
+    const ty = end.ty * scale;
     // Acimut final (contrapicado frontal), elevación y distancia de la trayectoria en p = 1.
     expect(Math.abs(normalizeAngle(Math.atan2(x, z) - EPIC_RHYTHM.camEndAz))).toBeLessThan(ANGLE_TOLERANCE);
-    expect(Math.atan2(y - end.ty, horizontal)).toBeCloseTo(end.el, 6);
-    expect(Math.hypot(x, y - end.ty, z)).toBeCloseTo(end.dist, 6);
+    expect(Math.atan2(y - ty, horizontal)).toBeCloseTo(end.el, 6);
+    expect(Math.hypot(x, y - ty, z)).toBeCloseTo(end.dist * scale, 6);
+  }
+
+  it("al terminar la ida la cámara queda en la pose final de la trayectoria épica aunque no se haya dibujado p = 1", () => {
+    const { controller: transform, director, camera, context, unmount } = setUp();
+    const detach = director.attach(fakeRuntime(CAR_RIG), context, "high");
+
+    runForwardWithoutFrames(transform);
+
+    expectEpicEnd(camera, CAR_RIG.cameraScale);
+    detach();
+    unmount();
+    director.dispose();
+  }, 20_000);
+
+  it("el encuadre final usa la escala de cámara del rig acoplado (camión), no la del coche", () => {
+    const { controller: transform, director, camera, context, unmount } = setUp();
+    const detach = director.attach(fakeRuntime(TRUCK_RIG), context, "high");
+    expect(TRUCK_RIG.cameraScale).not.toBe(CAR_RIG.cameraScale);
+
+    runForwardWithoutFrames(transform);
+
+    expectEpicEnd(camera, TRUCK_RIG.cameraScale);
+    detach();
+    unmount();
+    director.dispose();
+  }, 20_000);
+
+  it("si la ida empieza sin rig acoplado, la trayectoria espera al rig y usa su escala", () => {
+    const { controller: transform, director, camera, context, unmount } = setUp();
+    const mounted = camera.position.toArray();
+    transform.go(1);
+    gsap.ticker.tick();
+    // Sin rig, la cámara épica no arranca con una escala supuesta.
+    expect(camera.position.toArray()).toEqual(mounted);
+    const detach = director.attach(fakeRuntime(TRUCK_RIG), context, "high");
+    const frames = Math.ceil((EPIC_RHYTHM.duration * 1000) / SLOW_FRAME_MS) + 1;
+    for (let i = 0; i < frames; i += 1) {
+      busyWait(SLOW_FRAME_MS);
+      gsap.ticker.tick();
+    }
+    expect(transform.getState()).toBe("robot");
+
+    expectEpicEnd(camera, TRUCK_RIG.cameraScale);
+    detach();
+    unmount();
+    director.dispose();
+  }, 20_000);
+
+  it("sin ningún rig acoplado la ida termina sin trayectoria épica (no supone la escala del coche)", () => {
+    const { controller: transform, director, camera, unmount } = setUp();
+    const mounted = camera.position.toArray();
+
+    runForwardWithoutFrames(transform);
+
+    expect(camera.position.toArray()).toEqual(mounted);
     unmount();
     director.dispose();
   }, 20_000);

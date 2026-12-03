@@ -25,7 +25,7 @@ describeRigContract("camión", {
   chestPartId: "cab",
   legJoints: TRUCK_LEG_JOINTS,
   // El encuadre épico del camión se aleja `cameraScale`: cabe un robot así de alto.
-  maxRobotHeight: BASE_MAX_ROBOT_HEIGHT * (TRUCK_RIG.cameraScale ?? 1),
+  maxRobotHeight: BASE_MAX_ROBOT_HEIGHT * (TRUCK_RIG.cameraScale),
   lightPartIds: ["headlightR", "headlightL", "taillightR", "taillightL"],
 });
 
@@ -80,7 +80,7 @@ describe("camión", () => {
   });
 
   it("su encuadre épico se aleja lo que crece el robot respecto al coche", () => {
-    const scale = TRUCK_RIG.cameraScale ?? 1;
+    const scale = TRUCK_RIG.cameraScale;
     expect(scale).toBeGreaterThan(1);
     expect(robotHeight(TRUCK_RIG) / scale).toBeLessThan(BASE_MAX_ROBOT_HEIGHT);
   });

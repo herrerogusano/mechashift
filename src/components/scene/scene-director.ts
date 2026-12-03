@@ -148,6 +148,8 @@ export class SceneDirector {
   private environment: FinishEnvironment | null = null;
   private pipeline: RenderPipeline | null = null;
   private cameraPath: ((p: number) => OrbitPose) | null = null;
+  /** La ida ha empezado con la cámara épica pero todavía no hay rig del que leer su escala. */
+  private epicCameraPending = false;
   private prevFraming: number;
   /** El diagnóstico ha fijado el encuadre de robot. */
   private scrubFramed = false;
@@ -217,16 +219,14 @@ export class SceneDirector {
 
     const off = this.controller.on({
       start: (target) => {
-        this.cameraPath =
-          target === 1 && !this.controller.reducedMotion
-            ? createEpicCameraPath(
-                { position: toVec3(camera.position), target: toVec3(controls.target) },
-                EPIC_RHYTHM,
-                this.runtime?.rig.cameraScale ?? 1,
-              )
-            : null;
+        this.cameraPath = null;
+        this.epicCameraPending = target === 1 && !this.controller.reducedMotion;
+        this.startEpicCamera(camera, controls);
       },
       complete: (target) => {
+        // Si la ida empezó sin rig acoplado, la trayectoria se crea ahora si ya lo hay.
+        if (target === 1) this.startEpicCamera(camera, controls);
+        this.epicCameraPending = false;
         // La línea de tiempo termina entre dos fotogramas: con pocos fotogramas por segundo el
         // último dibujado puede quedar lejos de p = 1. La cámara épica termina siempre en su
         // pose final (contrapicado frontal), no donde la dejó ese fotograma.
@@ -244,6 +244,7 @@ export class SceneDirector {
       },
       seek: () => {
         this.cameraPath = null;
+        this.epicCameraPending = false;
       },
     });
 
@@ -255,7 +256,25 @@ export class SceneDirector {
       controls.dispose();
       this.controls = null;
       this.cameraPath = null;
+      this.epicCameraPending = false;
     };
+  }
+
+  /**
+   * Crea la trayectoria épica pendiente con la escala de encuadre del rig
+   * acoplado (`Rig.cameraScale`). Sin rig no hay escala que usar: la
+   * trayectoria espera al primer fotograma con rig en lugar de suponer la del
+   * coche.
+   */
+  private startEpicCamera(camera: Camera, controls: OrbitControls): void {
+    const rig = this.runtime?.rig;
+    if (!this.epicCameraPending || !rig) return;
+    this.epicCameraPending = false;
+    this.cameraPath = createEpicCameraPath(
+      { position: toVec3(camera.position), target: toVec3(controls.target) },
+      EPIC_RHYTHM,
+      rig.cameraScale,
+    );
   }
 
   /**
@@ -457,6 +476,7 @@ export class SceneDirector {
     const controls = this.controls;
     if (!controls) return;
     const framing = framingFactor(p);
+    this.startEpicCamera(camera, controls);
     const path = this.cameraPath;
     if (path) {
       const pose = path(p);

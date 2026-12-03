@@ -239,4 +239,6 @@ export const CAR_RIG: Rig = {
     [0.55, 1.45, 0.1],
     [-0.55, 1.45, 0.1],
   ],
+  // El encuadre épico de la referencia de diseño es el del coche.
+  cameraScale: 1,
 };

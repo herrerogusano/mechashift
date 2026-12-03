@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES } from "./utils/finishes";
+import { FULL_SIZE_FINISH, sizeDetails } from "./utils/resolution";
 import { checkZoneColors, vehicle } from "./utils/vehicles";
 
 /**
@@ -22,7 +23,7 @@ test.describe("colores por zona del camión y del caza en los siete acabados", (
 
   for (const finish of FINISHES) {
     for (const id of ["truck", "jet"] as const) {
-      test(`${vehicle(id).name.toLowerCase()} · ${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, async ({
+      test(`${vehicle(id).name.toLowerCase()} · ${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, sizeDetails(finish.id === FULL_SIZE_FINISH), async ({
         page,
       }, testInfo) => {
         const errors = collectBrowserErrors(page);

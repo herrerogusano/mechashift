@@ -9,6 +9,7 @@ import {
 } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { diffRatio, nonUniformRatio } from "./utils/pixels";
+import { checkCanvasResolution } from "./utils/resolution";
 import {
   annotateCycle,
   captureWhenSettled,
@@ -79,6 +80,7 @@ test.describe("transformación del coche", () => {
   test("renderiza la escena con WebGL 2 por software y contenido en el lienzo", async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page, "/?debug=1");
+    await checkCanvasResolution(page, scene, testInfo);
 
     const info = await readWebGLInfo(scene);
     expect(info?.isWebGL2).toBe(true);

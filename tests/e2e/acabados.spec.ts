@@ -13,6 +13,7 @@ import {
   type FinishId,
 } from "./utils/finishes";
 import { diffRatio, nonUniformRatio, type RgbaImage } from "./utils/pixels";
+import { checkCanvasResolution, sizeDetails } from "./utils/resolution";
 import {
   annotateCycle,
   captureWhenSettled,
@@ -119,11 +120,12 @@ test.describe("acabados", () => {
       expect(errors).toEqual([]);
     });
 
-    test(`${finish.name}: vehículo y robot se ven distintos, la animación es real y el lienzo se redibuja limpio`, async ({
+    test(`${finish.name}: vehículo y robot se ven distintos, la animación es real y el lienzo se redibuja limpio`, sizeDetails(finish.id === "comic"), async ({
       page,
-    }) => {
+    }, testInfo) => {
       const errors = collectBrowserErrors(page);
       const scene = await open(page, `/?finish=${finish.id}&debug=1`);
+      await checkCanvasResolution(page, scene, testInfo);
 
       const vehicle = await settled(page, scene);
       annotate("vehículo: nonUniformRatio", nonUniformRatio(vehicle));

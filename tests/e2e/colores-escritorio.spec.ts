@@ -3,6 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForAnimationFrames } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { FINISHES } from "./utils/finishes";
+import { checkCanvasResolution, FULL_SIZE_FINISH, sizeDetails } from "./utils/resolution";
 import { diffRatio, type RgbaImage } from "./utils/pixels";
 import { captureWhenSettled, openScene, SLOW_SETTLE_TIMEOUT } from "./utils/transform";
 import { farthestColor, openColorEditor, readColors, typeHex, ZONE_INDEX, ZONES, type ZoneId } from "./utils/ui";
@@ -25,6 +26,10 @@ const COLOR_TEST_TIMEOUT = 240_000;
  * (0,0013–0,0022 medido en Windows a 1280 × 720). El umbral equivale a unos 30
  * píxeles y queda muy por encima del ruido de dos capturas quietas sin cambios
  * (`MAX_NOISE_DIFF_RATIO`), que la prueba mide también en cada acabado.
+ *
+ * El low-poly se prueba a tamaño real (`FULL_SIZE_FINISH`, Luces 0,0013) y los
+ * demás acabados con el lienzo a 640 × 360 (Luces 0,0015–0,39 en el coche,
+ * 0,0015 como mínimo entre los cuatro vehículos), con el mismo umbral.
  */
 const MIN_ZONE_DIFF_RATIO = 0.0008;
 /** Diferencia máxima entre dos capturas quietas seguidas sin cambiar nada (control de ruido). */
@@ -53,11 +58,12 @@ test.describe("colores por zona en los siete acabados", () => {
   test.describe.configure({ timeout: COLOR_TEST_TIMEOUT });
 
   for (const finish of FINISHES) {
-    test(`${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, async ({
+    test(`${finish.name}: cada zona cambia data-colors y el lienzo (vehículo) y Luces también como robot`, sizeDetails(finish.id === FULL_SIZE_FINISH), async ({
       page,
-    }) => {
+    }, testInfo) => {
       const errors = collectBrowserErrors(page);
       const scene = await openScene(page, `/?finish=${finish.id}&debug=1`, { stableFrames: false });
+      await checkCanvasResolution(page, scene, testInfo);
       await openColorEditor(page);
       let previous = await settled(page, scene);
 
