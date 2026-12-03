@@ -2,7 +2,8 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { armAnimationCaptures, readAnimationCaptures, waitForAnimationFrames } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
-import { FINISHES, readGpuMemory } from "./utils/finishes";
+import { DEFAULT_FINISH_ID, FINISHES, readGpuMemory } from "./utils/finishes";
+import { productionDetails } from "./utils/production";
 import { diffRatio, nonUniformRatio, type RgbaImage } from "./utils/pixels";
 import {
   captureWhenSettled,
@@ -71,7 +72,8 @@ test.describe("moto en escritorio", () => {
   test.describe.configure({ timeout: BIKE_TEST_TIMEOUT });
 
   for (const finish of FINISHES) {
-    test(`moto · ${finish.name}: transforma y vuelve sin errores, con capturas distintas y animación real`, async ({
+    // Con el acabado por defecto, también en el subconjunto de producción.
+    test(`moto · ${finish.name}: transforma y vuelve sin errores, con capturas distintas y animación real`, finish.id === DEFAULT_FINISH_ID ? productionDetails() : {}, async ({
       page,
     }) => {
       const errors = collectBrowserErrors(page);

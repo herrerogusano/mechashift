@@ -25,7 +25,7 @@ No hay HTML de la moto. Se diseña con **el mismo modelo de datos y el mismo len
 4. Hangar: guardar, listar y cargar una moto; miniatura de la moto en las tarjetas.
 5. Cambio de vehículo en vivo (solo en estado `vehicle` o `robot`, bloqueado durante la transformación, como el acabado), liberando los recursos del rig anterior.
 6. `data-vehicle` refleja el vehículo activo; `?vehicle=bike` fija el inicial (útil para pruebas y capturas).
-7. Capturas para la muestra: moto en vehículo, a mitad de transformación (~0,5 y ~0,8 de progreso) y en robot, con al menos low-poly, metálico, cómic e infernal, en escritorio, guardadas en `C:\Users\herre\AppData\Local\Temp\claude\b9bc9a1081824f00\992c0120-ee6c-4550-a261-7a2d0c5be7c4\scratchpad\shots\05a\`.
+7. Capturas para la muestra: moto en vehículo, a mitad de transformación (~0,5 y ~0,8 de progreso) y en robot, con al menos low-poly, metálico, cómic e infernal, en escritorio, guardadas en la carpeta temporal de la sesión, fuera del repositorio (`…/shots/05a/`).
 
 ## Criterios de aceptación
 

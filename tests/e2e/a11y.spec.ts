@@ -4,7 +4,17 @@ import { blockingViolations } from "./utils/a11y";
 import { collectBrowserErrors } from "./utils/console";
 import { expectFinishChecked, finishGroup, finishRadio, type FinishId } from "./utils/finishes";
 import { openScene, STATE_TIMEOUT, waitForFinish } from "./utils/transform";
-import { colorEditor, openColorEditor, soundButton, zoneButton } from "./utils/ui";
+import { productionDetails } from "./utils/production";
+import {
+  colorEditor,
+  controlSheet,
+  layoutOf,
+  openColorEditor,
+  sheetChip,
+  showFinishOptions,
+  soundButton,
+  zoneButton,
+} from "./utils/ui";
 
 /**
  * Accesibilidad de la pantalla principal (proyectos «escritorio» y «movil»):
@@ -26,6 +36,7 @@ async function toState(page: Page, scene: Locator, name: "Transformar" | "Volver
 }
 
 async function pickFinish(page: Page, scene: Locator, id: FinishId): Promise<void> {
+  await showFinishOptions(page);
   await finishRadio(page, id).click();
   await waitForFinish(scene, id);
   await expectFinishChecked(page, id);
@@ -58,14 +69,14 @@ async function focusedStop(page: Page): Promise<FocusStop> {
 test.describe("accesibilidad de la pantalla principal", () => {
   test.describe.configure({ timeout: A11Y_TEST_TIMEOUT });
 
-  test("axe sin violaciones serias ni críticas en vehículo y robot con tres acabados y con el editor de colores", async ({
+  test("axe sin violaciones serias ni críticas en vehículo y robot con tres acabados y con el editor de colores", productionDetails(), async ({
     page,
   }) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page, "/", { stableFrames: false });
     await expect(page.getByRole("heading", { level: 1, name: "MechaShift" })).toBeVisible();
     await expect(page.getByRole("img", { name: /coche low-poly que se transforma en robot/ })).toBeVisible();
-    await expect(finishGroup(page)).toHaveAccessibleName("Acabado");
+    if ((await layoutOf(page)) === "full") await expect(finishGroup(page)).toHaveAccessibleName("Acabado");
 
     // Low-poly plano: vehículo, editor de colores abierto y robot.
     await expectNoBlockingViolations(page, "low-poly · vehículo");
@@ -172,28 +183,53 @@ test.describe("accesibilidad de la pantalla principal", () => {
     }
     testInfo.annotations.push({ type: "orden del foco", description: stops.map((s) => s.label).join(" → ") });
     const labels = stops.map((s) => s.label);
+    const compact = (await layoutOf(page)) === "compact";
     expect(labels).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^button:Sonido/),
-        expect.stringMatching(/^radio:\d?Coche/),
-        "radio:Low-poly plano",
-        expect.stringMatching(/^button:Carrocería/),
-        expect.stringMatching(/^button:Luces/),
-        "button:Transformar",
-      ]),
+      expect.arrayContaining(
+        compact
+          ? // Móvil: acabado y colores, en la hoja que abren sus accesos de la barra compacta.
+            [
+              expect.stringMatching(/^button:Sonido/),
+              expect.stringMatching(/^radio:\d?Coche/),
+              "button:Acabado: Low-poly plano",
+              "button:Colores",
+              "button:Transformar",
+            ]
+          : [
+              expect.stringMatching(/^button:Sonido/),
+              expect.stringMatching(/^radio:\d?Coche/),
+              "radio:Low-poly plano",
+              expect.stringMatching(/^button:Carrocería/),
+              expect.stringMatching(/^button:Luces/),
+              "button:Transformar",
+            ],
+      ),
     );
     // Una sola parada por grupo de opciones (las flechas recorren el grupo).
-    expect(labels.filter((l) => l.startsWith("radio:"))).toHaveLength(2);
+    expect(labels.filter((l) => l.startsWith("radio:"))).toHaveLength(compact ? 1 : 2);
     for (const stop of stops) {
       expect(stop.focusVisible, `${stop.label} con :focus-visible`).toBe(true);
       expect(stop.outline, `${stop.label} con contorno de foco`).not.toMatch(/^none/);
     }
 
-    // Flechas en el grupo de acabados: eligen el siguiente.
-    await finishRadio(page, "low-poly-plano").focus();
+    // Flechas en el grupo de acabados: eligen el siguiente. En móvil, Intro en el acceso del
+    // acabado abre la hoja con el foco en la opción marcada, y Escape la cierra y devuelve el foco.
+    if (compact) {
+      await sheetChip(page, "finish").focus();
+      await page.keyboard.press("Enter");
+      await expect(controlSheet(page)).toBeVisible();
+      await expect(finishRadio(page, "low-poly-plano")).toBeFocused();
+    } else {
+      await finishRadio(page, "low-poly-plano").focus();
+    }
     await page.keyboard.press("ArrowRight");
     await waitForFinish(scene, "metalico-pulido");
     await expect(finishRadio(page, "metalico-pulido")).toBeFocused();
+    if (compact) {
+      await page.keyboard.press("Escape");
+      await expect(controlSheet(page)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Acabado: Metálico pulido" })).toBeFocused();
+    }
 
     // Flechas en el grupo de vehículos: recorren moto, camión y caza y vuelven al coche.
     await page.getByRole("radio", { name: "Coche" }).focus();
@@ -208,14 +244,15 @@ test.describe("accesibilidad de la pantalla principal", () => {
       await expect(page.getByRole("radio", { name })).toBeFocused();
     }
 
-    // Intro en una zona abre el editor; Escape lo cierra y devuelve el foco.
-    await zoneButton(page, "Detalles").focus();
+    // Intro en una zona (en móvil, en «Colores») abre el editor; Escape lo cierra y devuelve el foco.
+    const colorsOrigin = compact ? sheetChip(page, "colors") : zoneButton(page, "Detalles");
+    await colorsOrigin.focus();
     await page.keyboard.press("Enter");
     await expect(colorEditor(page)).toBeVisible();
-    await expect(page.getByLabel("Color de Detalles", { exact: true })).toBeFocused();
+    await expect(page.getByLabel(compact ? "Color de Carrocería" : "Color de Detalles", { exact: true })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(colorEditor(page)).toHaveCount(0);
-    await expect(zoneButton(page, "Detalles")).toBeFocused();
+    await expect(colorsOrigin).toBeFocused();
 
     // Intro en Sonido lo activa; Intro en Transformar transforma.
     await soundButton(page).focus();

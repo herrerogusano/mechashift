@@ -40,7 +40,21 @@ import type { FinishEnvironment, RenderPipeline } from "@/lib/finishes/types";
 import { parkMiller, smoothRange, type Vec3 } from "@/lib/math";
 import { createEpicCameraPath, decayShake, EPIC_RHYTHM, type OrbitPose } from "@/lib/rhythm/epic";
 import { poseAt } from "@/lib/rigs/pose";
-import { fieldOfView, framingFactor, framingStep, initialCamera, ORBIT_LIMITS } from "@/lib/scene/framing";
+import {
+  fieldOfView,
+  fitLens,
+  framingFactor,
+  framingStep,
+  initialCamera,
+  lensCameraPoses,
+  mixLens,
+  NEUTRAL_LENS,
+  ORBIT_LIMITS,
+  unionExtents,
+  type Lens,
+  type NdcExtents,
+  type SafeArea,
+} from "@/lib/scene/framing";
 import type { QualityLevel } from "@/lib/scene/quality";
 import { SparkSystem } from "@/lib/scene/sparks";
 
@@ -158,6 +172,16 @@ export class SceneDirector {
   private environmentClock = 0;
   private size = { width: 0, height: 0 };
   private flags: DirectorFlags = { debug: false, reducedMotion: false };
+  /** Zona visible del lienzo en pantallas compactas (`null`: todo el lienzo, sin lente). */
+  private safeArea: SafeArea | null = null;
+  /** Lentes de vehículo y de robot para la zona visible, el rig, el acabado y el aspecto actuales. */
+  private lenses: { readonly key: string; readonly vehicle: Lens; readonly robot: Lens } | null = null;
+  /** Última lente aplicada a la cámara y el aspect con el que se aplicó. */
+  private appliedLens: { readonly lens: Lens; readonly aspect: number } | null = null;
+  /** Rig con su acabado para el que se calcularon las lentes. */
+  private lensRuntime: FinishRuntime | null = null;
+  private readonly lensCamera = new PerspectiveCamera();
+  private readonly lensBox = new Box3();
   private readonly partLookup = (id: string): Object3D | undefined => this.parts.get(id);
 
   constructor(private readonly controller: TransformController) {
@@ -182,6 +206,15 @@ export class SceneDirector {
   setFlags(flags: DirectorFlags): void {
     this.flags = flags;
     if (this.controls) this.controls.autoRotate = this.autoRotateAllowed();
+  }
+
+  /**
+   * Zona del lienzo que dejan libre la barra inferior y la telemetría en
+   * pantallas compactas. Con `null` (escritorio) la proyección es la del
+   * diseño, sin lente.
+   */
+  setSafeArea(area: SafeArea | null): void {
+    this.safeArea = area;
   }
 
   /**
@@ -339,6 +372,8 @@ export class SceneDirector {
       return p;
     }
 
+    // Antes de fijar las poses del fotograma: medir la lente mueve las piezas a sus poses de reposo.
+    this.refreshLenses(runtime, camera);
     this.applyPoses(runtime, p);
     const bob = this.flags.debug ? 0 : Math.sin(elapsed * IDLE_BOB_SPEED) * IDLE_BOB_AMPLITUDE * smoothRange(0.85, 1, p);
     if (this.rigGroup) this.rigGroup.position.y = bob;
@@ -465,6 +500,112 @@ export class SceneDirector {
     }
   }
 
+  /**
+   * Recalcula las lentes de vehículo y de robot si ha cambiado algo de lo que
+   * dependen (zona visible, rig o acabado, aspecto o campo de visión). Mide la
+   * caja del rig en sus poses de reposo (`p = 0` y `p = 1`) y la proyecta desde
+   * las cámaras de reposo (`lensCameraPoses`) con el campo de visión real.
+   */
+  private refreshLenses(runtime: FinishRuntime, camera: Camera): void {
+    const safe = this.safeArea;
+    if (!safe || !(camera instanceof PerspectiveCamera)) {
+      this.lenses = null;
+      return;
+    }
+    const fov = fieldOfView(runtime.finish.camera.fov, camera.aspect);
+    const key = [runtime.rig.id, safe.top, safe.bottom, safe.side, camera.aspect, fov].map(String).join("|");
+    if (this.lenses?.key === key && this.lensRuntime === runtime) return;
+    const vehicleBox = this.measureRestBox(runtime, 0);
+    const robotBox = vehicleBox ? this.measureRestBox(runtime, 1) : null;
+    if (!vehicleBox || !robotBox) return;
+    const epicEnd = createEpicCameraPath(initialCamera(), EPIC_RHYTHM, runtime.rig.cameraScale)(1);
+    const poses = lensCameraPoses(epicEnd);
+    const lensCamera = this.lensCamera;
+    lensCamera.fov = fov;
+    lensCamera.aspect = camera.aspect;
+    lensCamera.near = camera.near;
+    lensCamera.far = camera.far;
+    lensCamera.zoom = 1;
+    lensCamera.clearViewOffset();
+    lensCamera.updateProjectionMatrix();
+    const fit = (box: Box3, list: readonly OrbitPose[]): Lens => {
+      const extents = unionExtents(list.map((pose) => this.projectBox(box, pose)));
+      return extents ? fitLens(extents, safe) : NEUTRAL_LENS;
+    };
+    this.lenses = { key, vehicle: fit(vehicleBox, poses.vehicle), robot: fit(robotBox, poses.robot) };
+    this.lensRuntime = runtime;
+  }
+
+  /** Caja del rig (todas sus mallas, sin balanceo) con las piezas en el progreso `p`. */
+  private measureRestBox(runtime: FinishRuntime, p: number): Box3 | null {
+    const group = this.rigGroup;
+    if (!group || runtime.rig.parts.some((part) => !this.parts.has(part.id))) return null;
+    const bob = group.position.y;
+    group.position.y = 0;
+    this.applyPoses(runtime, p);
+    group.updateWorldMatrix(true, true);
+    const box = new Box3();
+    group.traverse((object) => {
+      if (object instanceof Mesh) box.expandByObject(object);
+    });
+    group.position.y = bob;
+    return box.isEmpty() ? null : box;
+  }
+
+  /** Extremos (NDC) de una caja vista desde una cámara de reposo, sin lente. */
+  private projectBox(box: Box3, pose: OrbitPose): NdcExtents {
+    const camera = this.lensCamera;
+    camera.position.set(...pose.position);
+    camera.lookAt(...pose.target);
+    camera.updateMatrixWorld();
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < 8; i += 1) {
+      const corner = this.boundsCorner.set(
+        i & 1 ? box.max.x : box.min.x,
+        i & 2 ? box.max.y : box.min.y,
+        i & 4 ? box.max.z : box.min.z,
+      );
+      corner.project(camera);
+      minX = Math.min(minX, corner.x);
+      maxX = Math.max(maxX, corner.x);
+      minY = Math.min(minY, corner.y);
+      maxY = Math.max(maxY, corner.y);
+    }
+    return { minX, maxX, minY, maxY };
+  }
+
+  /**
+   * Aplica a la cámara la lente del momento: la de vehículo en reposo, la de
+   * robot al terminar y una mezcla durante la transformación, con el factor
+   * `t` del encuadre (0 vehículo, 1 robot).
+   */
+  private applyLens(camera: PerspectiveCamera, t: number): void {
+    const lenses = this.lenses;
+    const lens = lenses ? mixLens(lenses.vehicle, lenses.robot, t) : NEUTRAL_LENS;
+    const applied = this.appliedLens;
+    if (
+      applied &&
+      applied.aspect === camera.aspect &&
+      applied.lens.zoom === lens.zoom &&
+      applied.lens.shift === lens.shift &&
+      applied.lens.shiftX === lens.shiftX &&
+      camera.zoom === lens.zoom
+    ) {
+      return;
+    }
+    this.appliedLens = { lens, aspect: camera.aspect };
+    camera.zoom = lens.zoom;
+    // `setViewOffset` fija `aspect = fullWidth / fullHeight`: el tamaño total se da en la
+    // proporción del lienzo (ancho `aspect`, alto 1) para no deformar la imagen. Al
+    // redimensionar, R3F cambia `aspect` y la lente se vuelve a aplicar con el nuevo.
+    if (lens.shift === 0 && lens.shiftX === 0) camera.clearViewOffset();
+    else camera.setViewOffset(camera.aspect, 1, lens.shiftX * camera.aspect, lens.shift, camera.aspect, 1);
+    camera.updateProjectionMatrix();
+  }
+
   private updateCamera(runtime: FinishRuntime, camera: Camera, p: number, dt: number): void {
     if (camera instanceof PerspectiveCamera) {
       const fov = fieldOfView(runtime.finish.camera.fov, camera.aspect);
@@ -472,6 +613,9 @@ export class SceneDirector {
         camera.fov = fov;
         camera.updateProjectionMatrix();
       }
+      // Con el deslizador de diagnóstico, siempre la lente de robot, como el encuadre: todas
+      // las poses se ven con la misma proyección.
+      this.applyLens(camera, this.controller.scrubbing ? 1 : framingFactor(p));
     }
     const controls = this.controls;
     if (!controls) return;

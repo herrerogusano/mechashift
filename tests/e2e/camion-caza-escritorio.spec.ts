@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
-import { FINISHES, readGpuMemory, type GpuMemory } from "./utils/finishes";
+import { DEFAULT_FINISH_ID, FINISHES, readGpuMemory, type GpuMemory } from "./utils/finishes";
+import { productionDetails } from "./utils/production";
 import { checkCanvasResolution, sizeDetails } from "./utils/resolution";
 import { openScene, readStateTransitions, recordStateTransitions, statesOnly, STATE_TIMEOUT } from "./utils/transform";
 import { checkTransformCycle, MIN_TOP_MARGIN, readRigBounds, vehicle, VEHICLES, type VehicleId } from "./utils/vehicles";
@@ -29,7 +30,8 @@ test.describe("camión y caza en escritorio", () => {
 
   for (const finish of FINISHES) {
     for (const id of NEW_VEHICLES) {
-      test(`${vehicle(id).name.toLowerCase()} · ${finish.name}: transforma y vuelve sin errores, con capturas distintas y animación real`, async ({
+      // Con el acabado por defecto, también en el subconjunto de producción.
+      test(`${vehicle(id).name.toLowerCase()} · ${finish.name}: transforma y vuelve sin errores, con capturas distintas y animación real`, finish.id === DEFAULT_FINISH_ID ? productionDetails() : {}, async ({
         page,
       }, testInfo) => {
         const errors = collectBrowserErrors(page);

@@ -104,6 +104,10 @@ body {
   --hud-glass: rgba(14, 16, 22, 0.72);
   --hud-safe-top: env(safe-area-inset-top, 0px);
   --hud-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --hud-safe-left: env(safe-area-inset-left, 0px);
+  --hud-safe-right: env(safe-area-inset-right, 0px);
+  /* Alto de la barra compacta de móvil (la hoja se abre justo encima). */
+  --hud-dock-h: 64px;
   color: var(--hud-fg);
   font-family: var(--font-grotesk), system-ui, sans-serif;
 }
@@ -1170,8 +1174,13 @@ body {
   }
 }
 
-/* Móvil (maqueta 05, vista «Móvil»): telemetría en fila, vehículo y dock apilados abajo. */
-@media (max-width: 720px) {
+/*
+ * Móvil (maqueta 05, vista «Móvil»): telemetría en fila y, abajo, el vehículo y una barra
+ * compacta (acabado activo, colores, Transformar y Guardar). Acabados, colores y paletas van
+ * en una hoja que se abre encima de la barra. La misma condición que `COMPACT_LAYOUT_QUERY`
+ * (`client-flags.ts`): teléfono en vertical o en horizontal.
+ */
+@media (max-width: 720px), (max-height: 500px) {
   .hud-menu {
     display: grid;
     place-items: center;
@@ -1320,95 +1329,251 @@ body {
     gap: 6px;
   }
 
+  /* Vehículo y barra compacta, apilados abajo y dentro del área segura. */
   .hud-bottom {
     position: absolute;
-    left: 12px;
-    right: 12px;
-    bottom: calc(var(--hud-safe-bottom) + 16px);
+    left: calc(var(--hud-safe-left) + 12px);
+    right: calc(var(--hud-safe-right) + 12px);
+    bottom: calc(var(--hud-safe-bottom) + 12px);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
   .hud-side {
     position: static;
     transform: none;
-    padding: 6px;
-    border-radius: 18px;
+    padding: 4px;
+    border-radius: 16px;
   }
 
   .hud-veh {
     flex-direction: row;
+    gap: 4px;
   }
 
   .hud-veh-b {
     flex: 1;
     width: auto;
-    padding: 9px 0 7px;
+    gap: 2px;
+    padding: 6px 0 5px;
+    border-radius: 12px;
   }
 
-  .hud-dock {
+  .hud-veh-b svg {
+    width: 34px;
+    height: 17px;
+  }
+
+  .hud-dock-compact {
     position: relative;
     left: auto;
     right: auto;
     bottom: auto;
     width: auto;
+    height: var(--hud-dock-h);
     margin-inline: 0;
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 14px 16px 16px;
-    border-radius: 24px;
+    gap: 8px;
+    padding: 6px;
+    border-radius: 20px;
   }
 
-  .hud-sep {
-    display: none;
+  /* Accesos a la hoja: acabado activo y colores. */
+  .hud-sheet-chip {
+    display: grid;
+    flex: none;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    width: 64px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--hud-line);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 11px;
+    line-height: 1;
+    color: var(--hud-mut);
   }
 
-  .hud-dock-group {
-    width: 100%;
+  .hud-sheet-chip[aria-expanded="true"] {
+    color: #ffffff;
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
 
-  .hud-acab,
-  .hud-zonas {
+  .hud-sheet-chip-finish {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+  }
+
+  .hud-sheet-chip-colors {
+    display: grid;
+    grid-template-columns: repeat(2, 10px);
+    gap: 2px;
+  }
+
+  .hud-sheet-chip-colors b {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--c);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+  }
+
+  .hud-dock-compact .hud-go {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    padding: 0 8px;
+    border-radius: 16px;
+    font-size: 14px;
+    letter-spacing: 0.04em;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  }
+
+  .hud-dock-compact .hud-save {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+  }
+
+  /* Hoja de acabado y colores: justo encima de la barra compacta, tapando el selector de
+     vehículo pero no la barra (Transformar la cierra). */
+  .hud-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--hud-dock-h) + 8px);
+    z-index: 5;
+    max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom) - var(--hud-dock-h) - 96px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 10px 14px 14px;
+    border-radius: 22px;
+    /* Casi opaca, como las ventanas: no deja ver el selector de vehículo que queda debajo. */
+    background: rgba(14, 16, 22, 0.96);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  }
+
+  /* El selector de vehículo queda debajo de la hoja: se oculta para que no se transparente. */
+  .hud-bottom:has(.hud-sheet) .hud-side {
+    visibility: hidden;
+  }
+
+  .hud-sheet-head {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
   }
 
-  .hud-acab-b {
+  .hud-sheet-head h2 {
+    margin: 0;
+    font-family: var(--font-grotesk), system-ui, sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .hud-sheet .hud-dock-title {
+    margin: 8px 0 8px;
+  }
+
+  .hud-sheet .hud-sheet-sub {
+    margin-top: 14px;
+  }
+
+  .hud-acab-name {
+    margin-left: auto;
+    font-size: 12px;
+    letter-spacing: normal;
+    text-transform: none;
+    color: #ffffff;
+  }
+
+  .hud-sheet .hud-acab {
+    justify-content: space-between;
+  }
+
+  .hud-sheet .hud-acab-b {
     width: 36px;
     height: 36px;
   }
 
-  .hud-acab-b[aria-checked="true"] .hud-acab-tip {
-    bottom: auto;
-    top: -30px;
+  .hud-sheet .hud-acab-b[aria-checked="true"] .hud-acab-tip {
+    display: none;
   }
 
-  .hud-zona i {
-    width: 40px;
-    height: 34px;
-  }
-
-  .hud-colors {
-    position: static;
-  }
-
-  /* En móvil, hoja bajo la telemetría, encima del vehículo y del dock. */
-  .hud-editor {
-    left: 12px;
-    right: 12px;
-    top: calc(var(--hud-safe-top) + 116px);
-    bottom: auto;
-    width: auto;
-  }
-
-  .hud-go {
-    flex: 1;
-    height: 52px;
+  .hud-sheet .hud-zone-row {
+    grid-template-columns: 38px 1fr 112px;
   }
 
   .hud-debug {
     right: 12px;
     top: calc(var(--hud-safe-top) + 116px);
+  }
+}
+
+/* Teléfono en horizontal: telemetría en la fila de la cabecera y, abajo, vehículo y barra en una
+   sola fila, para dejar al rig todo el alto posible. La hoja se abre a la derecha. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top {
+    padding: calc(var(--hud-safe-top) + 10px) calc(var(--hud-safe-right) + 18px) 10px
+      calc(var(--hud-safe-left) + 18px);
+  }
+
+  .hud-tools {
+    top: calc(var(--hud-safe-top) + 10px);
+    right: calc(var(--hud-safe-right) + 66px);
+  }
+
+  .hud-tele {
+    left: 50%;
+    right: auto;
+    top: calc(var(--hud-safe-top) + 14px);
+    width: max-content;
+    transform: translateX(-50%);
+  }
+
+  .hud-toast {
+    top: calc(var(--hud-safe-top) + 58px);
+  }
+
+  .hud-bottom {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .hud-side {
+    display: flex;
+    flex: 0 1 300px;
+    align-items: center;
+  }
+
+  .hud-veh {
+    flex: 1;
+  }
+
+  .hud-dock-compact {
+    flex: 1;
+  }
+
+  /* La hoja se abre a la derecha, sin tapar el selector de vehículo. */
+  .hud-bottom:has(.hud-sheet) .hud-side {
+    visibility: visible;
+  }
+
+  .hud-sheet {
+    left: auto;
+    width: min(440px, 100%);
+    max-height: calc(100dvh - var(--hud-safe-top) - var(--hud-safe-bottom) - var(--hud-dock-h) - 72px);
+  }
+
+  .hud-debug {
+    top: calc(var(--hud-safe-top) + 60px);
   }
 }
 

@@ -13,6 +13,11 @@ interface FinishSelectProps {
   readonly onChange: (id: FinishId) => void;
   /** Bloqueado mientras las piezas se mueven. */
   readonly disabled: boolean;
+  /**
+   * Nombre del acabado activo junto al título, en lugar de la etiqueta sobre
+   * la opción marcada (hoja de móvil).
+   */
+  readonly showActiveName?: boolean;
 }
 
 const ALWAYS = () => true;
@@ -23,12 +28,17 @@ const NEVER = () => false;
  * el nombre corto del activo encima. La tecla A pasa al siguiente acabado.
  * Mientras las piezas se mueven, las opciones quedan desactivadas.
  */
-export function FinishSelect({ value, onChange, disabled }: FinishSelectProps) {
+export function FinishSelect({ value, onChange, disabled, showActiveName = false }: FinishSelectProps) {
   const { register, onKeyDown } = useRadioGroupKeys(FINISH_IDS, value, disabled ? NEVER : ALWAYS, onChange);
   return (
     <div className="hud-dock-group">
       <h2 className="hud-dock-title">
         Acabado <KeyHint>{SHORTCUT_KEYS.nextFinish}</KeyHint>
+        {showActiveName ? (
+          <span className="hud-acab-name" aria-hidden="true">
+            {getFinish(value).name}
+          </span>
+        ) : null}
       </h2>
       <div
         className="hud-acab"

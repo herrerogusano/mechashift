@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import { collectBrowserErrors } from "./utils/console";
-import { FINISHES } from "./utils/finishes";
+import { DEFAULT_FINISH_ID, FINISHES } from "./utils/finishes";
+import { productionDetails } from "./utils/production";
 import { checkMobileCycle, vehicle } from "./utils/vehicles";
 
 /**
@@ -20,7 +21,8 @@ test.describe("camión y caza en móvil", () => {
   for (const finishId of MOBILE_FINISH_IDS) {
     const name = FINISHES.find((finish) => finish.id === finishId)?.name ?? finishId;
     for (const id of ["truck", "jet"] as const) {
-      test(`${vehicle(id).name.toLowerCase()} · ${name}: transforma y vuelve con toques y el robot no queda cortado por arriba`, async ({
+      // Con el acabado por defecto, también en el subconjunto de producción.
+      test(`${vehicle(id).name.toLowerCase()} · ${name}: transforma y vuelve con toques y el robot no queda cortado por arriba`, finishId === DEFAULT_FINISH_ID ? productionDetails() : {}, async ({
         page,
       }, testInfo) => {
         const errors = collectBrowserErrors(page);

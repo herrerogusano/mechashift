@@ -6,6 +6,7 @@ import type { Group, PointLight } from "three";
 
 import type { Finish, FinishId, ZoneColors } from "@/lib/finishes/types";
 import type { Rig, RigId } from "@/lib/rigs/types";
+import type { SafeArea } from "@/lib/scene/framing";
 import type { QualityLevel } from "@/lib/scene/quality";
 
 import { FinishLights } from "./FinishLights";
@@ -51,6 +52,12 @@ interface TransformSceneProps {
   readonly showAxes: boolean;
   readonly reducedMotion: boolean;
   /**
+   * Zona del lienzo que dejan libre la barra inferior y la telemetría en
+   * pantallas compactas; el rig se encaja en ella (ver `SafeArea`). `null` en
+   * escritorio: la proyección del diseño.
+   */
+  readonly safeArea: SafeArea | null;
+  /**
    * Se llama cuando la GPU ha terminado el primer fotograma de un acabado
    * (incluida la compilación de sus shaders), no solo cuando se ha encolado.
    */
@@ -80,6 +87,7 @@ export function TransformScene({
   debug,
   showAxes,
   reducedMotion,
+  safeArea,
   onReady,
   onProgressFrame,
   onGpuInfo,
@@ -92,6 +100,7 @@ export function TransformScene({
   const director = useMemo(() => new SceneDirector(controller), [controller]);
   useEffect(() => () => director.dispose(), [director]);
   useEffect(() => director.setFlags({ debug, reducedMotion }), [director, debug, reducedMotion]);
+  useEffect(() => director.setSafeArea(safeArea), [director, safeArea]);
   useEffect(() => director.mount(get()), [director, get]);
 
   // Recursos del acabado: se crean al elegirlo (con sus colores por defecto) y se liberan al

@@ -12,10 +12,13 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EPIC_RHYTHM, epicCamera } from "@/lib/rhythm/epic";
+import type { GeometryStyle } from "@/lib/finishes/types";
 import { CAR_RIG } from "@/lib/rigs/car";
+import { JET_RIG } from "@/lib/rigs/jet";
 import { TRUCK_RIG } from "@/lib/rigs/truck";
 import type { Rig } from "@/lib/rigs/types";
-import { initialCamera } from "@/lib/scene/framing";
+import { initialCamera, type SafeArea } from "@/lib/scene/framing";
+import { createPrimitiveGeometry } from "@/lib/three/geometry";
 
 import type { FinishRuntime } from "./finish-runtime";
 import { SceneDirector, warmUpRender } from "./scene-director";
@@ -168,6 +171,142 @@ describe("director de la escena: cámara épica", () => {
     unmount();
     director.dispose();
   }, 20_000);
+});
+
+describe("director de la escena: lente en pantallas compactas", () => {
+  let controller: TransformController | null = null;
+  afterEach(() => controller?.dispose());
+
+  /** Pixel 7 en vertical: telemetría hasta el 13 % y barra desde el 80 %. */
+  const PHONE_ASPECT = 412 / 839;
+  const PHONE_SAFE: SafeArea = { top: 0.13, bottom: 0.8, side: 0.025 };
+  /** Tolerancia del encaje (fracción del lienzo): la órbita ajusta la cámara en el fotograma en unas cienmilésimas. */
+  const EPS = 1e-4;
+  const STYLE: GeometryStyle = { rounded: false, bevel: 0, bevelSegments: 1, cylinderSegments: 8 };
+
+  /** Grupo del rig como `RigModel`: un grupo por pieza con sus mallas. */
+  function rigGroup(rig: Rig, director: SceneDirector): Group {
+    const root = new Group();
+    for (const part of rig.parts) {
+      const group = new Group();
+      for (const shape of part.shapes) {
+        const mesh = new Mesh(createPrimitiveGeometry(shape.primitive, STYLE), new MeshBasicMaterial());
+        mesh.position.set(...(shape.offset ?? [0, 0, 0]));
+        mesh.rotation.set(...(shape.rotation ?? [0, 0, 0]));
+        mesh.scale.set(...(shape.scale ?? [1, 1, 1]));
+        group.add(mesh);
+      }
+      root.add(group);
+      director.registerPart(part.id, group);
+    }
+    director.setRigGroup(root);
+    return root;
+  }
+
+  function setUp(rig: Rig) {
+    controller = new TransformController();
+    const director = new SceneDirector(controller);
+    const camera = new PerspectiveCamera(30, PHONE_ASPECT, 0.1, 300);
+    camera.position.set(...initialCamera().position);
+    const scene = new Scene();
+    scene.add(rigGroup(rig, director));
+    const gl = {
+      domElement: fakeCanvas(),
+      setClearColor() {},
+      compile() {},
+      render() {},
+      getPixelRatio: () => 1,
+      info: { reset() {}, autoReset: true },
+    } as unknown as WebGLRenderer;
+    const context = { gl, camera, scene };
+    const unmount = director.mount(context);
+    const runtime = {
+      rig,
+      partIds: rig.parts.map((part) => part.id),
+      finish: {
+        renderer: { toneMapping: NoToneMapping, exposure: 1 },
+        camera: { fov: 30, sweep: 0.32 },
+        createEnvironment: () => ({ object: new Group(), fog: null, background: null, dispose() {} }),
+        effects: { shakeMultiplier: 1, sparks: { speed: 1 }, eyeLight: 1 },
+      },
+    } as unknown as FinishRuntime;
+    const detach = director.attach(runtime, context, "low");
+    const frame = () => director.frame(context, 1 / 60, 0);
+    const cleanUp = () => {
+      detach();
+      unmount();
+      director.dispose();
+    };
+    return { controller, director, camera, frame, cleanUp };
+  }
+
+  /** Pixel 7 con la barra del navegador visible (60 px menos) y el Pixel 7 apaisado. */
+  const RESIZED_ASPECT = 412 / 779;
+  const LANDSCAPE_ASPECT = 863 / 360;
+
+  /**
+   * La lente no deforma: la cámara conserva el aspect del lienzo y la proyección
+   * escala igual x e y (`elements[0] / elements[5] = 1 / aspect`, como sin lente).
+   */
+  function expectUndistorted(camera: PerspectiveCamera, aspect: number, label: string): void {
+    expect(camera.aspect, `${label}: aspect`).toBeCloseTo(aspect, 12);
+    const m = camera.projectionMatrix.elements;
+    expect((m[0] ?? NaN) / (m[5] ?? NaN), `${label}: proporción de la proyección`).toBeCloseTo(1 / aspect, 9);
+  }
+
+  function expectInsideSafeArea(director: SceneDirector, camera: PerspectiveCamera, label: string): void {
+    const bounds = director.rigScreenBounds(camera);
+    expect(bounds, label).not.toBeNull();
+    if (!bounds) return;
+    expect(bounds.top, `${label}: arriba`).toBeGreaterThanOrEqual(PHONE_SAFE.top - EPS);
+    expect(bounds.bottom, `${label}: abajo`).toBeLessThanOrEqual(PHONE_SAFE.bottom + EPS);
+    expect(bounds.left, `${label}: izquierda`).toBeGreaterThanOrEqual(PHONE_SAFE.side - EPS);
+    expect(bounds.right, `${label}: derecha`).toBeLessThanOrEqual(1 - PHONE_SAFE.side + EPS);
+  }
+
+  for (const rig of [CAR_RIG, TRUCK_RIG, JET_RIG]) {
+    it(`${rig.id}: sin zona visible la proyección es la del diseño; con ella, el vehículo y el robot caben dentro`, () => {
+      const { controller: transform, director, camera, frame, cleanUp } = setUp(rig);
+      frame();
+      expect(camera.zoom).toBe(1);
+      expect(camera.view?.enabled ?? false).toBe(false);
+
+      director.setSafeArea(PHONE_SAFE);
+      frame();
+      expect(camera.zoom).toBeLessThanOrEqual(1);
+      expect(camera.view?.enabled, "la lente desplaza la imagen").toBe(true);
+      expectUndistorted(camera, PHONE_ASPECT, `${rig.id} · vehículo`);
+      expectInsideSafeArea(director, camera, `${rig.id} · vehículo`);
+
+      // Al redimensionar (barra del navegador, giro del teléfono) R3F cambia el aspect y
+      // actualiza la proyección; la lente se recalcula sin deformar.
+      for (const aspect of [RESIZED_ASPECT, LANDSCAPE_ASPECT, PHONE_ASPECT]) {
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        frame();
+        expectUndistorted(camera, aspect, `${rig.id} · vehículo · aspect ${aspect.toFixed(3)}`);
+      }
+
+      // Robot con la cámara épica final (la ida sin dibujar fotogramas intermedios).
+      transform.go(1);
+      const frames = Math.ceil((EPIC_RHYTHM.duration * 1000) / SLOW_FRAME_MS) + 1;
+      for (let i = 0; i < frames; i += 1) {
+        busyWait(SLOW_FRAME_MS);
+        gsap.ticker.tick();
+      }
+      expect(transform.getState()).toBe("robot");
+      frame();
+      expectUndistorted(camera, PHONE_ASPECT, `${rig.id} · robot`);
+      expectInsideSafeArea(director, camera, `${rig.id} · robot`);
+
+      // Al quitar la zona visible (escritorio) vuelve la proyección del diseño.
+      director.setSafeArea(null);
+      frame();
+      expect(camera.zoom).toBe(1);
+      expect(camera.view?.enabled ?? false).toBe(false);
+      cleanUp();
+    }, 20_000);
+  }
 });
 
 describe("dibujo de calentamiento al montar un acabado", () => {

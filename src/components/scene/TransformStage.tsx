@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -22,11 +23,12 @@ import type { GarageUser } from "@/lib/garage/backend";
 import type { GarageVehicle } from "@/lib/garage/schema";
 import type { Combination } from "@/lib/garage/slots";
 import { EPIC_RHYTHM } from "@/lib/rhythm/epic";
-import { initialCamera } from "@/lib/scene/framing";
+import { initialCamera, type SafeArea } from "@/lib/scene/framing";
 import { qualityLevel, renderPixelRatio, type DisplayInfo, type QualityLevel } from "@/lib/scene/quality";
 import { isMoving, type TransformState } from "@/lib/transform/state";
 import { serializeZoneColors, withZoneColor } from "@/lib/ui/colors";
 import { accentTextOnGlass, readableTextOn } from "@/lib/ui/contrast";
+import { browserNoticeClock, expireAfterPaint, NOTICE_DURATION_MS } from "@/lib/ui/notice";
 import { blockingSelectorFor, shortcutFor, SHORTCUT_KEYS } from "@/lib/ui/shortcuts";
 import {
   isVehicleAvailable,
@@ -46,12 +48,15 @@ import { SaveDialog } from "../garage/SaveDialog";
 import { useGarage } from "../garage/use-garage";
 import { ColorControls } from "../ui/ColorControls";
 import { HeaderNav, type AppView } from "../ui/HeaderNav";
+import { ControlSheet, SheetChips, type SheetSection } from "../ui/MobileControls";
 import { SoundToggle } from "../ui/SoundToggle";
 import { Telemetry } from "../ui/Telemetry";
 import { VehicleSelector } from "../ui/VehicleSelector";
 import {
+  useCompactLayout,
   useDebugFlag,
   useFinishParam,
+  useLensDisabledParam,
   useQualityParam,
   useReducedMotion,
   useVehicleParam,
@@ -99,8 +104,38 @@ function currentDisplay(): DisplayInfo {
   };
 }
 
-/** Tiempo que se muestra un aviso (guardado, cargado, borrado, sesión). */
-const NOTICE_DURATION_MS = 5000;
+/**
+ * Encuadre en pantallas compactas: separación (px CSS) entre el rig y la
+ * telemetría o la barra inferior, y margen lateral (px CSS).
+ */
+const SAFE_AREA_GAP_PX = 8;
+const SAFE_AREA_SIDE_PX = 10;
+
+/**
+ * Zona del escenario que dejan libre la cabecera, la telemetría y la barra
+ * inferior, en fracciones de su tamaño (ver `SafeArea`). `null` si falta la
+ * barra o el escenario no tiene tamaño.
+ */
+function measureSafeArea(stage: HTMLElement): SafeArea | null {
+  const rect = stage.getBoundingClientRect();
+  const bar = stage.querySelector(".hud-bottom");
+  if (!bar || rect.height <= 0 || rect.width <= 0) return null;
+  const tops = [".hud-tele", ".hud-logo"]
+    .map((selector) => stage.querySelector(selector)?.getBoundingClientRect().bottom)
+    .filter((value): value is number => value !== undefined);
+  const top = Math.max(rect.top, ...tops) + SAFE_AREA_GAP_PX;
+  const bottom = bar.getBoundingClientRect().top - SAFE_AREA_GAP_PX;
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  return {
+    top: round((top - rect.top) / rect.height),
+    bottom: round((bottom - rect.top) / rect.height),
+    side: round(SAFE_AREA_SIDE_PX / rect.width),
+  };
+}
+
+function sameSafeArea(a: SafeArea | null, b: SafeArea | null): boolean {
+  return a === b || (a !== null && b !== null && a.top === b.top && a.bottom === b.bottom && a.side === b.side);
+}
 
 /** Diálogo abierto sobre la pantalla (como mucho uno). */
 type OpenDialog =
@@ -145,6 +180,8 @@ export function TransformStage() {
   const finishParam = useFinishParam();
   const vehicleParam = useVehicleParam();
   const qualityParam = useQualityParam();
+  const lensDisabled = useLensDisabledParam();
+  const compact = useCompactLayout();
 
   // El acabado inicial sale de `?finish=` (un id desconocido cae en el de por defecto);
   // después manda la elección del usuario.
@@ -183,6 +220,70 @@ export function TransformStage() {
   const goRef = useRef<HTMLButtonElement>(null);
   const hangarHeadingRef = useRef<HTMLHeadingElement>(null);
 
+  // Hoja de acabado y colores de la barra compacta (móvil). Solo existe en el taller, con la
+  // barra compacta y sin ventanas abiertas.
+  const sheetId = useId();
+  const [sheet, setSheet] = useState<SheetSection | null>(null);
+  if (sheet !== null && (compact !== true || view !== "workshop" || dialog !== null)) setSheet(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const finishChipRef = useRef<HTMLButtonElement>(null);
+  const colorsChipRef = useRef<HTMLButtonElement>(null);
+  /** Acceso que abrió la hoja por última vez: adonde vuelve el foco al cerrarla. */
+  const sheetOrigin = useRef<SheetSection>("finish");
+  const closeSheet = useCallback((restoreFocus: boolean) => {
+    setSheet(null);
+    if (restoreFocus) (sheetOrigin.current === "finish" ? finishChipRef : colorsChipRef).current?.focus();
+  }, []);
+  const toggleSheet = useCallback(
+    (section: SheetSection) => {
+      if (sheet === section) {
+        closeSheet(true);
+        return;
+      }
+      sheetOrigin.current = section;
+      setSheet(section);
+    },
+    [sheet, closeSheet],
+  );
+  // Al transformar (botón o barra espaciadora) la hoja se cierra; si el foco estaba dentro,
+  // vuelve al acceso que la abrió.
+  useEffect(
+    () =>
+      controller.on({
+        start() {
+          closeSheet(sheetRef.current?.contains(document.activeElement) ?? false);
+        },
+      }),
+    [controller, closeSheet],
+  );
+
+  // Zona visible del lienzo con la barra compacta: el rig se encaja en ella. Se mide de nuevo
+  // cuando cambia el tamaño del escenario, de la barra o de la telemetría (giro del teléfono,
+  // barra del navegador, área segura).
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [safeArea, setSafeArea] = useState<SafeArea | null>(null);
+  const workshopVisible = view === "workshop";
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!compact || !workshopVisible || !stage) return;
+    const update = () => {
+      const next = measureSafeArea(stage);
+      if (next) setSafeArea((current) => (sameSafeArea(current, next) ? current : next));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(stage);
+    for (const selector of [".hud-bottom", ".hud-tele"]) {
+      const element = stage.querySelector(selector);
+      if (element) observer.observe(element);
+    }
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [compact, workshopVisible]);
+
   // Combinación del taller, para el contador del vehículo activo al completar una transformación.
   const combinationRef = useRef<Combination>({ vehicle: vehicleId, finish: finishId, colors });
   useEffect(() => {
@@ -190,10 +291,12 @@ export function TransformStage() {
   });
 
   const announce = useCallback((text: string) => setNotice((current) => ({ id: current.id + 1, text })), []);
+  // El aviso cuenta su tiempo desde que se pinta, no desde que se pide (ver `expireAfterPaint`).
   useEffect(() => {
     if (!notice.text) return;
-    const timer = window.setTimeout(() => setNotice((current) => ({ ...current, text: "" })), NOTICE_DURATION_MS);
-    return () => window.clearTimeout(timer);
+    return expireAfterPaint(browserNoticeClock, NOTICE_DURATION_MS, () =>
+      setNotice((current) => ({ ...current, text: "" })),
+    );
   }, [notice]);
 
   // `data-webgl="ready"` cuando la GPU ha completado el primer fotograma (ver `gpu-ready.ts`);
@@ -474,6 +577,8 @@ export function TransformStage() {
       data-dialog={dialog?.kind}
       data-garage={garageState.status}
       data-garage-active={garageState.activeId ?? ""}
+      data-layout={compact === null ? undefined : compact ? "compact" : "full"}
+      ref={stageRef}
       className="hud-stage fixed inset-0 h-dvh w-full select-none overflow-hidden"
       style={accentStyle}
     >
@@ -506,6 +611,7 @@ export function TransformStage() {
               debug={debug}
               showAxes={showAxes}
               reducedMotion={reducedMotion}
+              safeArea={compact && !(debug && lensDisabled) ? safeArea : null}
               onReady={handleReady}
               onProgressFrame={handleProgressFrame}
               onGpuInfo={debug ? handleGpuInfo : undefined}
@@ -574,32 +680,66 @@ export function TransformStage() {
           <div className="hud-tools">
             <SoundToggle enabled={soundOn} onToggle={toggleSound} />
           </div>
-          <div className="hud-bottom">
-            <VehicleSelector
-              value={vehicleId}
-              isAvailable={isVehicleAvailable}
-              onChange={changeVehicle}
-              disabled={locked}
-            />
-            <div className="hud-dock">
-              <FinishSelect value={finish.id} onChange={changeFinish} disabled={locked} />
-              <span className="hud-sep" aria-hidden="true" />
-              <ColorControls colors={colors} onZoneChange={changeZone} onPalette={applyPalette} />
-              <button
-                ref={goRef}
-                type="button"
-                className="hud-go"
-                aria-keyshortcuts={SHORTCUT_KEYS.transform}
-                onClick={() => controller.toggle()}
-              >
-                {BUTTON_LABEL[state]}
-              </button>
-              <button type="button" className="hud-save" aria-label="Guardar en el hangar" onClick={openSave}>
-                <span aria-hidden="true">＋</span>
-                <small aria-hidden="true">Guardar</small>
-              </button>
+          {/* Hasta saber si la pantalla es compacta (en el servidor no se sabe) no se dibuja la
+              barra: así no aparece un instante la que no toca. */}
+          {compact === null ? null : (
+            <div className="hud-bottom" data-testid="bottom-bar">
+              <VehicleSelector
+                value={vehicleId}
+                isAvailable={isVehicleAvailable}
+                onChange={changeVehicle}
+                disabled={locked}
+              />
+              {/* Escritorio: el dock de la maqueta. Móvil: barra compacta con el acabado activo,
+                  los colores, Transformar y Guardar; acabados, colores y paletas, en la hoja. */}
+              <div className={compact ? "hud-dock hud-dock-compact" : "hud-dock"}>
+                {compact ? (
+                  <SheetChips
+                    finishId={finish.id}
+                    colors={colors}
+                    open={sheet}
+                    sheetId={sheetId}
+                    finishRef={finishChipRef}
+                    colorsRef={colorsChipRef}
+                    onToggle={toggleSheet}
+                  />
+                ) : (
+                  <>
+                    <FinishSelect value={finish.id} onChange={changeFinish} disabled={locked} />
+                    <span className="hud-sep" aria-hidden="true" />
+                    <ColorControls colors={colors} onZoneChange={changeZone} onPalette={applyPalette} />
+                  </>
+                )}
+                <button
+                  ref={goRef}
+                  type="button"
+                  className="hud-go"
+                  aria-keyshortcuts={SHORTCUT_KEYS.transform}
+                  onClick={() => controller.toggle()}
+                >
+                  {BUTTON_LABEL[state]}
+                </button>
+                <button type="button" className="hud-save" aria-label="Guardar en el hangar" onClick={openSave}>
+                  <span aria-hidden="true">＋</span>
+                  <small aria-hidden="true">Guardar</small>
+                </button>
+              </div>
+              {compact && sheet !== null ? (
+                <ControlSheet
+                  id={sheetId}
+                  section={sheet}
+                  sheetRef={sheetRef}
+                  finishId={finish.id}
+                  onFinish={changeFinish}
+                  locked={locked}
+                  colors={colors}
+                  onZoneChange={changeZone}
+                  onPalette={applyPalette}
+                  onClose={closeSheet}
+                />
+              ) : null}
             </div>
-          </div>
+          )}
           <p className="hud-hint">Arrastra para girar · rueda para acercar</p>
         </>
       ) : null}

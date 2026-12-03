@@ -9,6 +9,7 @@ import {
 } from "./utils/canvas";
 import { collectBrowserErrors } from "./utils/console";
 import { diffRatio, nonUniformRatio } from "./utils/pixels";
+import { productionDetails } from "./utils/production";
 import { checkCanvasResolution } from "./utils/resolution";
 import {
   annotateCycle,
@@ -77,7 +78,7 @@ async function expectFullCycle(page: Page, scene: Locator, trigger: () => Promis
 }
 
 test.describe("transformación del coche", () => {
-  test("renderiza la escena con WebGL 2 por software y contenido en el lienzo", async ({ page }, testInfo) => {
+  test("renderiza la escena con WebGL 2 por software y contenido en el lienzo", productionDetails(), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page, "/?debug=1");
     await checkCanvasResolution(page, scene, testInfo);
@@ -94,7 +95,7 @@ test.describe("transformación del coche", () => {
     expect(errors).toEqual([]);
   });
 
-  test("el botón transforma y vuelve, con la duración del ritmo épico", async ({ page }, testInfo) => {
+  test("el botón transforma y vuelve, con la duración del ritmo épico", productionDetails(), async ({ page }, testInfo) => {
     const errors = collectBrowserErrors(page);
     const scene = await openScene(page);
 

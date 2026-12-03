@@ -16,13 +16,44 @@ export type ZoneId = (typeof ZONES)[number]["id"];
 
 export const ZONE_INDEX: Readonly<Record<ZoneId, number>> = { body: 0, details: 1, accent: 2, lights: 3 };
 
-/** Botón de una zona en el dock (abre el editor de colores). */
+/** Botón de una zona en el dock de escritorio (abre el editor de colores). */
 export function zoneButton(page: Page, label: string): Locator {
   return page.locator(".hud-zonas").getByRole("button", { name: new RegExp(`^${label}`) });
 }
 
+/**
+ * Diseño de la interfaz: `compact` (móvil, barra compacta y hoja de acabado y
+ * colores) o `full` (escritorio, dock de la maqueta). Espera a que se sepa.
+ */
+export async function layoutOf(page: Page): Promise<"compact" | "full"> {
+  const scene = page.getByTestId("scene");
+  await expect(scene).toHaveAttribute("data-layout", /^(compact|full)$/);
+  return (await scene.getAttribute("data-layout")) === "compact" ? "compact" : "full";
+}
+
+/** Hoja de acabado y colores de la barra compacta (móvil). */
+export function controlSheet(page: Page): Locator {
+  return page.getByRole("dialog", { name: "Acabado y colores" });
+}
+
+/** Accesos de la barra compacta: el acabado activo y los colores. */
+export function sheetChip(page: Page, section: "finish" | "colors"): Locator {
+  return section === "finish"
+    ? page.getByRole("button", { name: /^Acabado: / })
+    : page.getByRole("button", { name: "Colores", exact: true });
+}
+
+/** Abre la hoja por una sección (con un clic: en el perfil móvil también vale, como un toque). */
+export async function openControlSheet(page: Page, section: "finish" | "colors"): Promise<Locator> {
+  const sheet = controlSheet(page);
+  if (!(await sheet.isVisible())) await sheetChip(page, section).click();
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+/** Editor de colores: el de escritorio o, en móvil, la hoja de acabado y colores. */
 export function colorEditor(page: Page): Locator {
-  return page.getByRole("dialog", { name: "Editar colores" });
+  return page.getByRole("dialog", { name: /^(Editar colores|Acabado y colores)$/ });
 }
 
 export function hexField(page: Page, label: string): Locator {
@@ -33,12 +64,27 @@ export function colorPicker(page: Page, label: string): Locator {
   return page.getByLabel(`Color de ${label}`, { exact: true });
 }
 
-/** Abre el editor de colores desde la zona Carrocería si no está abierto. */
+/**
+ * Abre el editor de colores si no está abierto: en escritorio, desde la zona
+ * Carrocería; en móvil, la hoja desde el acceso «Colores».
+ */
 export async function openColorEditor(page: Page): Promise<Locator> {
+  if ((await layoutOf(page)) === "compact") return openControlSheet(page, "colors");
   const editor = colorEditor(page);
   if (!(await editor.isVisible())) await zoneButton(page, "Carrocería").click();
   await expect(editor).toBeVisible();
   return editor;
+}
+
+/** Cierra el editor de colores (o la hoja en móvil) con su botón. */
+export async function closeColorEditor(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Cerrar (colores|acabado y colores)$/ }).click();
+  await expect(colorEditor(page)).toHaveCount(0);
+}
+
+/** Deja a la vista las opciones de acabado: en móvil abre la hoja; en escritorio ya lo están. */
+export async function showFinishOptions(page: Page): Promise<void> {
+  if ((await layoutOf(page)) === "compact") await openControlSheet(page, "finish");
 }
 
 /** Los cuatro colores de `data-colors`. */
