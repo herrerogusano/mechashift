@@ -104,6 +104,30 @@ test.describe("accesibilidad de la pantalla principal", () => {
     expect(errors).toEqual([]);
   });
 
+  for (const [id, name, phrase] of [
+    ["truck", "Camión", "un camión"],
+    ["jet", "Caza", "un caza"],
+  ] as const) {
+    test(`axe sin violaciones serias ni críticas con el ${name.toLowerCase()} en vehículo y en robot, y el selector sin «Pronto»`, async ({
+      page,
+    }) => {
+      const errors = collectBrowserErrors(page);
+      const scene = await openScene(page, `/?vehicle=${id}`, { stableFrames: false });
+      await expect(scene).toHaveAttribute("data-vehicle", id);
+      await expect(page.getByRole("radio", { name })).toHaveAttribute("aria-checked", "true");
+      await expect(page.getByRole("img", { name: new RegExp(`${phrase} low-poly que se transforma en robot`) })).toBeVisible();
+      // Los cuatro vehículos están disponibles: ninguno anuncia «Pronto» ni «Próximamente».
+      const selector = page.getByRole("radiogroup", { name: "Vehículo" });
+      await expect(selector).not.toContainText("Pronto");
+      await expect(selector.locator('[aria-disabled="true"]')).toHaveCount(0);
+      await expectNoBlockingViolations(page, `${id} · vehículo`);
+      await toState(page, scene, "Transformar", "robot");
+      await expectNoBlockingViolations(page, `${id} · robot`);
+      await toState(page, scene, "Volver", "vehicle");
+      expect(errors).toEqual([]);
+    });
+  }
+
   test("todos los botones y opciones tienen nombre accesible", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await openScene(page, "/", { stableFrames: false });
@@ -171,14 +195,18 @@ test.describe("accesibilidad de la pantalla principal", () => {
     await waitForFinish(scene, "metalico-pulido");
     await expect(finishRadio(page, "metalico-pulido")).toBeFocused();
 
-    // Flechas en el grupo de vehículos: eligen la moto; los desactivados (camión y caza) se saltan.
+    // Flechas en el grupo de vehículos: recorren moto, camión y caza y vuelven al coche.
     await page.getByRole("radio", { name: "Coche" }).focus();
-    await page.keyboard.press("ArrowDown");
-    await expect(scene).toHaveAttribute("data-vehicle", "bike");
-    await expect(page.getByRole("radio", { name: "Moto" })).toBeFocused();
-    await page.keyboard.press("ArrowDown");
-    await expect(scene).toHaveAttribute("data-vehicle", "car");
-    await expect(page.getByRole("radio", { name: "Coche" })).toBeFocused();
+    for (const [id, name] of [
+      ["bike", "Moto"],
+      ["truck", "Camión"],
+      ["jet", "Caza"],
+      ["car", "Coche"],
+    ] as const) {
+      await page.keyboard.press("ArrowDown");
+      await expect(scene).toHaveAttribute("data-vehicle", id);
+      await expect(page.getByRole("radio", { name })).toBeFocused();
+    }
 
     // Intro en una zona abre el editor; Escape lo cierra y devuelve el foco.
     await zoneButton(page, "Detalles").focus();

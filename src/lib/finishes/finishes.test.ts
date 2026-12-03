@@ -16,6 +16,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { BIKE_RIG } from "@/lib/rigs/bike";
 import { CAR_RIG } from "@/lib/rigs/car";
+import { JET_RIG } from "@/lib/rigs/jet";
+import { TRUCK_RIG } from "@/lib/rigs/truck";
 import { applyKit } from "@/lib/rigs/kit";
 import { poseAt } from "@/lib/rigs/pose";
 import { COLOR_SLOTS, type ColorSlot, type Rig } from "@/lib/rigs/types";
@@ -90,7 +92,7 @@ function sweep(): number[] {
 }
 
 /** Rigs con vehículo disponible: cada acabado define su kit para cada uno. */
-const RIGS: readonly Rig[] = [CAR_RIG, BIKE_RIG];
+const RIGS: readonly Rig[] = [CAR_RIG, BIKE_RIG, TRUCK_RIG, JET_RIG];
 
 function kitted(finish: Finish, rig: Rig = CAR_RIG) {
   return applyKit(rig, finish.kits[rig.id] ?? []);
@@ -186,7 +188,7 @@ describe("registro de acabados", () => {
 describe.each(FINISH_IDS)("acabado %s", (id) => {
   const finish = getFinish(id);
 
-  it("define un material para cada ranura que usan el coche y la moto (con su kit) y para las siete ranuras", () => {
+  it("define un material para cada ranura que usan los cuatro vehículos (con su kit) y para las siete ranuras", () => {
     const set = createSlotMaterials(finish);
     for (const rig of RIGS) {
       const used = slotsUsedBy(finish, rig);
@@ -486,15 +488,61 @@ describe("efectos de los acabados", () => {
     expect(getFinish("infernal").overlays.front?.background).toContain("radial-gradient");
   });
 
-  it("los kits de la moto siguen a los del coche: con piezas donde el coche las tiene y vacíos en cómic y neón", () => {
+  it("los kits de moto, camión y caza siguen a los del coche: con piezas donde el coche las tiene y vacíos en cómic y neón", () => {
     for (const id of FINISH_IDS) {
       const finish = getFinish(id);
-      expect((finish.kits.bike ?? []).length > 0, id).toBe((finish.kits.car ?? []).length > 0);
+      for (const rig of [BIKE_RIG, TRUCK_RIG, JET_RIG]) {
+        expect((finish.kits[rig.id] ?? []).length > 0, `${id} · ${rig.id}`).toBe((finish.kits.car ?? []).length > 0);
+      }
     }
-    // Rasgos de cada kit: cuernos del infernal y pivotes del juguete en los dos vehículos.
+    // Rasgos de cada kit: cuernos del infernal en la cabeza de los cuatro vehículos.
     const horns = (rig: Rig) => kitted(getFinish("infernal"), rig).parts.find((p) => p.id === rig.headPartId)?.shapes.filter((s) => s.primitive.kind === "cone");
-    expect(horns(CAR_RIG)).toHaveLength(2);
-    expect(horns(BIKE_RIG)).toHaveLength(2);
+    for (const rig of RIGS) expect(horns(rig), rig.id).toHaveLength(2);
+    // Pivotes del juguete en los cuatro (si el responsable los quita, se quitan en todos a la vez).
+    const studs = (rig: Rig) =>
+      (getFinish("juguete").kits[rig.id] ?? []).flatMap((a) => a.shapes ?? []).filter((s) => s.slot === "primary" && s.primitive.kind === "cylinder");
+    for (const rig of RIGS) expect(studs(rig).length, rig.id).toBeGreaterThan(0);
+  });
+
+  it("el kit del juguete engorda las ruedas del camión y el tren del caza, y los levanta lo justo para que apoyen", () => {
+    const truck = kitted(getFinish("juguete"), TRUCK_RIG);
+    for (const id of TRUCK_RIG.wheelPartIds) {
+      const after = truck.parts.find((p) => p.id === id);
+      const tire = after?.shapes.find((s) => s.slot === "tire");
+      const radius = 0.5 * (tire?.scale?.[0] ?? NaN);
+      expect(radius, id).toBeGreaterThan(0.5);
+      expect(after?.vehicle.position[1], id).toBeCloseTo(radius, 9);
+    }
+    const jet = kitted(getFinish("juguete"), JET_RIG);
+    for (const [id, radius] of [
+      ["noseGear", 0.15],
+      ["mainGearR", 0.17],
+      ["mainGearL", 0.17],
+    ] as const) {
+      const after = jet.parts.find((p) => p.id === id);
+      const tire = after?.shapes.find((s) => s.slot === "tire");
+      const scaled = radius * (tire?.scale?.[0] ?? NaN);
+      expect(scaled, id).toBeGreaterThan(radius);
+      expect(after?.vehicle.position[1], id).toBeCloseTo(scaled, 9);
+    }
+  });
+
+  it("el fuego del infernal sale de las toberas del caza (sus «ruedas»), estén donde estén", () => {
+    const environment = getFinish("infernal").createEnvironment({ quality: "high" });
+    const base = frame({ state: "robot", progress: 1 }, JET_RIG);
+    const far = new Object3D();
+    far.position.set(50, 0, 0);
+    far.updateMatrixWorld();
+    const moved: EnvironmentFrame = { ...base, part: (id) => (id === "nozzleL" ? far : base.part(id)) };
+    for (let i = 0; i < 30; i += 1) environment.update?.(moved);
+    let nearNozzle = 0;
+    environment.object.traverse((object) => {
+      if (!(object instanceof Points) || !object.geometry.getAttribute("aLife")) return;
+      const positions = object.geometry.getAttribute("position").array;
+      for (let i = 0; i < positions.length; i += 3) if ((positions[i] ?? 0) > 45) nearNozzle += 1;
+    });
+    expect(nearNozzle).toBeGreaterThan(0);
+    environment.dispose();
   });
 
   it("el fuego del infernal sale de las ruedas del rig activo (moto con dos ruedas), no de ids fijos del coche", () => {

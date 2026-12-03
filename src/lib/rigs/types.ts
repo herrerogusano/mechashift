@@ -9,7 +9,7 @@
 
 import type { Vec3 } from "@/lib/math";
 
-export type RigId = "car" | "bike";
+export type RigId = "car" | "bike" | "truck" | "jet";
 
 /** Ranuras de color. Cada acabado define un material para cada una. */
 export const COLOR_SLOTS = [
@@ -100,4 +100,9 @@ export interface Rig {
   readonly handPartIds: readonly string[];
   /** Articulaciones del robot donde saltan chispas al encajar. */
   readonly lockJoints: readonly Vec3[];
+  /**
+   * Escala del encuadre final de la cámara épica (distancia y altura del punto
+   * de mira) respecto a la del coche, para robots más altos. Si falta, 1.
+   */
+  readonly cameraScale?: number;
 }

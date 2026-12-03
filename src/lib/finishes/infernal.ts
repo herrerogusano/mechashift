@@ -338,6 +338,34 @@ export const INFERNAL: Finish = {
         shapes: [-0.2, 0, 0.2].map((z) => cone(0, 0.06, 0.22, { offset: [0, 0.24, z], slot: "accent" })),
       },
     ],
+    // Camión: cuernos más gruesos, púas en hombreras y espinillas y una cresta de púas en la mochila.
+    truck: [
+      {
+        partId: "head",
+        shapes: [
+          cone(0, 0.08, 0.4, { offset: [0.26, 0.34, -0.02], rotation: [0, 0, -0.55], slot: "accent" }),
+          cone(0, 0.08, 0.4, { offset: [-0.26, 0.34, -0.02], rotation: [0, 0, 0.55], slot: "accent" }),
+        ],
+      },
+      { partId: "boxF", shapes: spikes(0.58, [-0.45, 0, 0.45]) },
+      { partId: "mudguard", shapes: spikes(0.48, [-0.35, 0.35]) },
+      {
+        partId: "boxR",
+        shapes: [-0.5, 0, 0.5].map((z) => cone(0, 0.08, 0.3, { offset: [0, 1.12, z], slot: "accent" })),
+      },
+    ],
+    // Caza: cuernos finos y púas en muslos y espinillas.
+    jet: [
+      {
+        partId: "head",
+        shapes: [
+          cone(0, 0.05, 0.28, { offset: [0.16, 0.24, -0.04], rotation: [0, 0, -0.5], slot: "accent" }),
+          cone(0, 0.05, 0.28, { offset: [-0.16, 0.24, -0.04], rotation: [0, 0, 0.5], slot: "accent" }),
+        ],
+      },
+      { partId: "intake", shapes: spikes(0.22, [-0.2, 0.3]) },
+      { partId: "nacelle", shapes: spikes(0.25, [-0.35, 0.35]) },
+    ],
   },
   ui: { accent: "#FF5A1A", swatch: "#2A1D18" },
 };

@@ -1,8 +1,16 @@
-import { Box3, BoxGeometry, Euler, Group, Mesh, Vector3 } from "three";
+import { Box3, BoxGeometry, CylinderGeometry, Euler, Group, Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 
-import { box, centerPart, cylinder } from "./builders";
-import { boundsGap, partBounds, rotateXYZ, verticalJoint } from "./contact";
+import { box, centerPart, cylinder, prism3, pyramid } from "./builders";
+import {
+  boundsGap,
+  legJoint,
+  lowestRobotPoint,
+  partBounds,
+  robotAboveGround,
+  rotateXYZ,
+  verticalJoint,
+} from "./contact";
 
 const EPSILON = 1e-9;
 
@@ -58,6 +66,58 @@ describe("contacto entre piezas", () => {
       expect(Math.abs((actual.min[i] ?? NaN) - expected.min.getComponent(i))).toBeLessThan(1e-6);
       expect(Math.abs((actual.max[i] ?? NaN) - expected.max.getComponent(i))).toBeLessThan(1e-6);
     }
+  });
+
+  it("la caja de un prisma triangular y de una pirámide es la de sus vértices, como la de three.js", () => {
+    const part = centerPart({
+      id: "ala",
+      slot: "primary",
+      shapes: [
+        prism3(1, 0.06, { offset: [0.3, 0.1, -0.2], rotation: [0.2, 1.77, -0.1], scale: [1.7, 1, 1.4] }),
+        pyramid(0.13, 0.3, { offset: [0.6, 0.1, 0.35], rotation: [0, 0, -Math.PI / 2] }),
+      ],
+      vehicle: { position: [0, 0, 0] },
+      robot: { position: [0.6, 3.8, -0.7], rotation: [1.87, 0.8, -0.35], scale: 0.72 },
+      window: [0, 1],
+    });
+    const group = new Group();
+    group.position.set(...part.robot.position);
+    group.rotation.set(...part.robot.rotation);
+    group.scale.setScalar(part.robot.scale);
+    const shapes = [new CylinderGeometry(1, 1, 0.06, 3, 1), new CylinderGeometry(0, 0.13, 0.3, 4, 1)];
+    const meshes = shapes.map((geometry) => new Mesh(geometry));
+    meshes[0]?.position.set(0.3, 0.1, -0.2);
+    meshes[0]?.rotation.set(0.2, 1.77, -0.1);
+    meshes[0]?.scale.set(1.7, 1, 1.4);
+    meshes[1]?.position.set(0.6, 0.1, 0.35);
+    meshes[1]?.rotation.set(0, 0, -Math.PI / 2);
+    for (const mesh of meshes) group.add(mesh);
+    group.updateMatrixWorld(true);
+    const expected = new Box3().setFromObject(group, true);
+    const actual = partBounds(part);
+    for (let i = 0; i < 3; i += 1) {
+      expect(Math.abs((actual.min[i] ?? NaN) - expected.min.getComponent(i))).toBeLessThan(1e-6);
+      expect(Math.abs((actual.max[i] ?? NaN) - expected.max.getComponent(i))).toBeLessThan(1e-6);
+    }
+  });
+
+  it("legJoint: exige que se crucen en planta, hueco ≤ 0,02 y solape ≤ la mitad del alto de la pieza de abajo", () => {
+    const block = (id: string, y: number, height: number, x = 0) =>
+      centerPart({ id, slot: "primary", shapes: [box(0.4, height, 0.4)], vehicle: { position: [0, 0, 0] }, robot: { position: [x, y, 0] }, window: [0, 1] });
+    const foot = block("pie", 0.1, 0.2);
+    const touching = block("espinilla", 0.7, 1.0);
+    const floating = block("flotante", 0.73, 1.0);
+    const sunk = block("hundida", 0.59, 1.0);
+    const beside = block("al lado", 0.7, 1.0, 1);
+    const parts = [foot, touching, floating, sunk, beside];
+    expect(legJoint(parts, "espinilla", "pie")).toMatchObject({ ok: true, lowerHeight: 0.2, maxOverlap: 0.1 });
+    expect(legJoint(parts, "flotante", "pie").ok).toBe(false);
+    // Se mete 0,11 en un pie de 0,2: más de la mitad, lo atraviesa.
+    expect(legJoint(parts, "hundida", "pie").ok).toBe(false);
+    expect(legJoint(parts, "al lado", "pie").ok).toBe(false);
+    expect(lowestRobotPoint(parts)).toEqual({ id: "pie", y: 0 });
+    expect(robotAboveGround(parts)).toBe(true);
+    expect(robotAboveGround([...parts, block("bajo el suelo", 0.05, 0.2)])).toBe(false);
   });
 
   it("separación entre cajas y articulación vertical", () => {

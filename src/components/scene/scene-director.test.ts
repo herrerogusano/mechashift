@@ -1,11 +1,11 @@
 import gsap from "gsap";
-import { PerspectiveCamera, type WebGLRenderer } from "three";
+import { BoxGeometry, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, type WebGLRenderer } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EPIC_RHYTHM, epicCamera } from "@/lib/rhythm/epic";
 import { initialCamera } from "@/lib/scene/framing";
 
-import { SceneDirector } from "./scene-director";
+import { SceneDirector, warmUpRender } from "./scene-director";
 import { TransformController } from "./transform-controller";
 
 /** Fotogramas muy lentos: la ida termina sin que la escena llegue a dibujar p = 1. */
@@ -71,4 +71,42 @@ describe("director de la escena: cámara épica", () => {
     unmount();
     director.dispose();
   }, 20_000);
+});
+
+describe("dibujo de calentamiento al montar un acabado", () => {
+  function sceneWithObjects() {
+    const scene = new Scene();
+    const visible = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    // Fuera de cuadro al empezar, como el panel de luz cenital del metálico.
+    const overhead = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    overhead.position.set(0, 9, 0);
+    const alwaysDrawn = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    alwaysDrawn.frustumCulled = false;
+    scene.add(visible, overhead, alwaysDrawn);
+    return { scene, objects: [visible, overhead, alwaysDrawn] };
+  }
+
+  it("dibuja una vez con todos los objetos sin descarte por frustum y lo restaura después", () => {
+    const { scene, objects } = sceneWithObjects();
+    const seen: boolean[][] = [];
+    const renderer = {
+      render() {
+        seen.push(objects.map((o) => o.frustumCulled));
+      },
+    } as unknown as WebGLRenderer;
+    warmUpRender(renderer, scene, new PerspectiveCamera());
+    expect(seen).toEqual([[false, false, false]]);
+    expect(objects.map((o) => o.frustumCulled)).toEqual([true, true, false]);
+  });
+
+  it("restaura el descarte por frustum aunque el dibujo falle", () => {
+    const { scene, objects } = sceneWithObjects();
+    const renderer = {
+      render() {
+        throw new Error("contexto perdido");
+      },
+    } as unknown as WebGLRenderer;
+    expect(() => warmUpRender(renderer, scene, new PerspectiveCamera())).toThrow("contexto perdido");
+    expect(objects.map((o) => o.frustumCulled)).toEqual([true, true, false]);
+  });
 });

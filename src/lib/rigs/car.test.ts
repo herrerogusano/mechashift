@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { power2InOut } from "@/lib/easing";
 
 import { CAR_RIG } from "./car";
+import { JOINT_GAP_TOLERANCE, legJoint, lowestRobotPoint, robotAboveGround } from "./contact";
 import { poseAt } from "./pose";
 import { COLOR_SLOTS, type PartPose } from "./types";
 
@@ -102,6 +103,36 @@ describe("rig del coche", () => {
           }
         }
       }
+    });
+  });
+
+  describe("articulaciones de las piernas del robot (cajas de las piezas en pose de robot)", () => {
+    /**
+     * Cadera (pelvis → muslo, el estribo trasero), rodilla (muslo → espinilla, la
+     * aleta trasera) y tobillo (espinilla → pie, la mitad del parachoques), con los
+     * valores de la referencia. El tobillo queda a 0,02 (el límite de hueco): un
+     * filo, no un hueco a la vista.
+     */
+    const joints = (["R", "L"] as const).flatMap((side) => [
+      ["pelvis", `sillR${side}`, `cadera ${side}`],
+      [`sillR${side}`, `quarter${side}`, `rodilla ${side}`],
+      [`quarter${side}`, `bumper${side}`, `tobillo ${side}`],
+    ] as const);
+
+    it.each(joints.map(([upper, lower, name]) => [name, upper, lower] as const))(
+      "%s: la pieza de arriba apoya en la de abajo, sin hueco y sin atravesarla",
+      (_name, upperId, lowerId) => {
+        const joint = legJoint(CAR_RIG.parts, upperId, lowerId);
+        expect(joint.overlapsInPlan).toBe(true);
+        expect(joint.gap).toBeLessThanOrEqual(JOINT_GAP_TOLERANCE + 1e-9);
+        expect(joint.gap).toBeGreaterThanOrEqual(-joint.maxOverlap);
+        expect(joint.ok).toBe(true);
+      },
+    );
+
+    it("ninguna pieza del robot queda por debajo del suelo (y = 0)", () => {
+      const lowest = lowestRobotPoint(CAR_RIG.parts);
+      expect(robotAboveGround(CAR_RIG.parts), `${lowest.id} en y = ${lowest.y}`).toBe(true);
     });
   });
 

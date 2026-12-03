@@ -33,7 +33,7 @@ function stateValue(page: Page): Locator {
 test.describe("interfaz en escritorio", () => {
   test.describe.configure({ timeout: UI_TEST_TIMEOUT });
 
-  test("atajos: 1 elige el coche, 2 la moto, 3–4 no cambian de vehículo, A cambia de acabado, M el sonido y la barra transforma", async ({
+  test("atajos: 1 elige el coche, 2 la moto, 3 el camión, 4 el caza, A cambia de acabado, M el sonido y la barra transforma", async ({
     page,
   }) => {
     const errors = collectBrowserErrors(page);
@@ -52,20 +52,17 @@ test.describe("interfaz en escritorio", () => {
     await page.keyboard.press("1");
     await expect(scene).toHaveAttribute("data-vehicle", "car");
 
-    // 3–4: vehículos todavía sin rig, desactivados y anunciados como «Próximamente».
-    for (const [key, name] of [
-      ["3", "Camión"],
-      ["4", "Caza"],
+    // 3–4: el camión y el caza, activos y sin la indicación «Próximamente».
+    for (const [key, name, id] of [
+      ["3", "Camión", "truck"],
+      ["4", "Caza", "jet"],
     ] as const) {
       const radio = page.getByRole("radio", { name });
-      await expect(radio).toHaveAttribute("aria-disabled", "true");
-      await expect(radio).toHaveAccessibleDescription("Próximamente");
+      await expect(radio).not.toHaveAttribute("aria-disabled", "true");
+      await expect(radio).toHaveAccessibleDescription("");
       await page.keyboard.press(key);
-      await expect(scene).toHaveAttribute("data-vehicle", "car");
-      await expect(radio).toHaveAttribute("aria-checked", "false");
-      // Playwright no hace clic en un control `aria-disabled`: se despacha el clic directamente.
-      await radio.dispatchEvent("click");
-      await expect(scene).toHaveAttribute("data-vehicle", "car");
+      await expect(scene).toHaveAttribute("data-vehicle", id);
+      await expect(radio).toHaveAttribute("aria-checked", "true");
     }
     await page.keyboard.press("1");
     await expect(scene).toHaveAttribute("data-vehicle", "car");

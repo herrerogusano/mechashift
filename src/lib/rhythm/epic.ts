@@ -109,11 +109,28 @@ export interface OrbitPose {
 }
 
 /**
+ * Tramo de progreso en el que la escala del encuadre del rig (`scale`) pasa de
+ * 1 a su valor: el mismo en el que sube el punto de mira hacia el robot.
+ */
+const SCALE_FROM = 0.15;
+const SCALE_TO = 0.85;
+
+/**
  * Crea la trayectoria de cámara épica a partir de la cámara que dejó el
  * usuario: parte de su acimut, elevación, distancia y altura de mira, gira al
  * menos `camMinTravel` y termina en el acimut `camEndAz` (contrapicado frontal).
+ *
+ * `scale` es la escala del encuadre del rig (`Rig.cameraScale`): con un robot
+ * más alto que el del coche, la distancia y la altura de mira objetivo crecen
+ * en esa proporción a medida que se forma el robot, así que el plano final es
+ * el del coche con el robot a escala. Con 1, la trayectoria es la de la
+ * referencia.
  */
-export function createEpicCameraPath(start: OrbitPose, rhythm: EpicRhythm = EPIC_RHYTHM): (p: number) => OrbitPose {
+export function createEpicCameraPath(
+  start: OrbitPose,
+  rhythm: EpicRhythm = EPIC_RHYTHM,
+  scale: number = 1,
+): (p: number) => OrbitPose {
   const off: Vec3 = [
     start.position[0] - start.target[0],
     start.position[1] - start.target[1],
@@ -128,10 +145,11 @@ export function createEpicCameraPath(start: OrbitPose, rhythm: EpicRhythm = EPIC
 
   return (p) => {
     const k = epicCamera(p);
+    const s = 1 + (scale - 1) * smoothRange(SCALE_FROM, SCALE_TO, p);
     const az = lerp(az0, azEnd, k.turn);
     const el = lerp(el0, k.el, k.blend);
-    const dist = lerp(d0, k.dist, k.blend);
-    const ty = lerp(ty0, k.ty, k.blend);
+    const dist = lerp(d0, k.dist * s, k.blend);
+    const ty = lerp(ty0, k.ty * s, k.blend);
     return {
       target: [0, ty, 0],
       position: [Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist],

@@ -51,22 +51,50 @@ export function rotateXYZ(v: Vec3, rotation: Vec3): Vec3 {
   return [x, y, z];
 }
 
-function shapeCorners(shape: PartShape): Vec3[] {
-  const [hx, hy, hz] = halfExtents(shape.primitive);
-  const scale = shape.scale ?? [1, 1, 1];
-  const rotation = shape.rotation ?? [0, 0, 0];
-  const offset = shape.offset ?? [0, 0, 0];
+/**
+ * Vértices de los prismas triangulares y de las pirámides, como los genera
+ * `CylinderGeometry` con 3 o 4 lados: en el ángulo θ = 2πk/n, x = r·sen θ y
+ * z = r·cos θ. Con ellos la caja de un ala o de una aleta es la del triángulo,
+ * no la del círculo que lo contiene.
+ */
+function polygonPoints(primitive: Primitive): Vec3[] | null {
+  if (primitive.kind !== "prism3" && primitive.kind !== "pyramid") return null;
+  const sides = primitive.kind === "prism3" ? 3 : 4;
+  const half = primitive.height / 2;
+  const points: Vec3[] = [];
+  for (let k = 0; k < sides; k += 1) {
+    const theta = (k * 2 * Math.PI) / sides;
+    const x = primitive.radius * Math.sin(theta);
+    const z = primitive.radius * Math.cos(theta);
+    points.push([x, -half, z]);
+    if (primitive.kind === "prism3") points.push([x, half, z]);
+  }
+  if (primitive.kind === "pyramid") points.push([0, half, 0]);
+  return points;
+}
+
+/** Puntos extremos de una primitiva en sus coordenadas locales: sus vértices o las esquinas de su caja. */
+function primitivePoints(primitive: Primitive): Vec3[] {
+  const polygon = polygonPoints(primitive);
+  if (polygon) return polygon;
+  const [hx, hy, hz] = halfExtents(primitive);
   const corners: Vec3[] = [];
   for (const sx of [-1, 1]) {
     for (const sy of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const local: Vec3 = [sx * hx * scale[0], sy * hy * scale[1], sz * hz * scale[2]];
-        const r = rotateXYZ(local, rotation);
-        corners.push([r[0] + offset[0], r[1] + offset[1], r[2] + offset[2]]);
-      }
+      for (const sz of [-1, 1]) corners.push([sx * hx, sy * hy, sz * hz]);
     }
   }
   return corners;
+}
+
+function shapeCorners(shape: PartShape): Vec3[] {
+  const scale = shape.scale ?? [1, 1, 1];
+  const rotation = shape.rotation ?? [0, 0, 0];
+  const offset = shape.offset ?? [0, 0, 0];
+  return primitivePoints(shape.primitive).map((p) => {
+    const r = rotateXYZ([p[0] * scale[0], p[1] * scale[1], p[2] * scale[2]], rotation);
+    return [r[0] + offset[0], r[1] + offset[1], r[2] + offset[2]];
+  });
 }
 
 /** Caja de una pieza en una pose (por defecto, la de robot), con todas sus mallas. */
@@ -114,4 +142,51 @@ export function partById(parts: readonly RigPart[], id: string): RigPart {
   const part = parts.find((p) => p.id === id);
   if (!part) throw new Error(`No existe la pieza «${id}»`);
   return part;
+}
+
+/** Hueco máximo admitido en una articulación del robot (borde inferior de arriba sobre el superior de abajo). */
+export const JOINT_GAP_TOLERANCE = 0.02;
+/**
+ * Lo que la pieza de arriba puede meterse en la de abajo, como fracción del
+ * alto de la de abajo (el tobillo entra en el pie como en una bota, pero no lo
+ * atraviesa).
+ */
+export const JOINT_MAX_OVERLAP_FRACTION = 0.5;
+/** Margen numérico de las comparaciones de contacto. */
+const CONTACT_EPSILON = 1e-9;
+
+export interface JointReport {
+  readonly gap: number;
+  readonly overlapsInPlan: boolean;
+  /** Alto de la pieza de abajo y solape máximo que se le admite. */
+  readonly lowerHeight: number;
+  readonly maxOverlap: number;
+  /** La articulación se toca: se cruzan en planta, sin hueco y sin atravesar la pieza de abajo. */
+  readonly ok: boolean;
+}
+
+/** Articulación vertical entre dos piezas del rig en pose de robot, con el criterio de contacto de las pruebas. */
+export function legJoint(parts: readonly RigPart[], upperId: string, lowerId: string): JointReport {
+  const upper = partBounds(partById(parts, upperId));
+  const lower = partBounds(partById(parts, lowerId));
+  const { gap, overlapsInPlan } = verticalJoint(upper, lower);
+  const lowerHeight = lower.max[1] - lower.min[1];
+  const maxOverlap = lowerHeight * JOINT_MAX_OVERLAP_FRACTION;
+  const ok = overlapsInPlan && gap <= JOINT_GAP_TOLERANCE + CONTACT_EPSILON && gap >= -maxOverlap - CONTACT_EPSILON;
+  return { gap, overlapsInPlan, lowerHeight, maxOverlap, ok };
+}
+
+/** Punto más bajo del rig en pose de robot y la pieza a la que pertenece. */
+export function lowestRobotPoint(parts: readonly RigPart[]): { readonly id: string; readonly y: number } {
+  let lowest = { id: "", y: Infinity };
+  for (const part of parts) {
+    const y = partBounds(part).min[1];
+    if (y < lowest.y) lowest = { id: part.id, y };
+  }
+  return lowest;
+}
+
+/** `true` si ninguna pieza del robot queda por debajo del suelo (y = 0). */
+export function robotAboveGround(parts: readonly RigPart[]): boolean {
+  return lowestRobotPoint(parts).y >= -CONTACT_EPSILON;
 }

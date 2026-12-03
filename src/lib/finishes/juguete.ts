@@ -125,6 +125,31 @@ const TANK_STUDS: PartShape[] = [-0.18, 0.18].flatMap((x) =>
 );
 const TAIL_STUDS: PartShape[] = [-0.15, 0.15].map((z) => cylinder(0.08, 0.08, { offset: [0, 0.18, z], slot: "primary" }));
 
+/**
+ * Camión: ruedas algo mayores y más anchas (las delanteras quedan bajo la
+ * cabina avanzada) y levantadas lo justo para que apoyen: radio 0,5 × 1,1.
+ */
+export const TOY_TRUCK_WHEEL_SCALE = [1.1, 1.2, 1.1] as const;
+export const TOY_TRUCK_WHEEL_LIFT = 0.05;
+
+/** Pivotes sobre el medio techo de cada módulo de la caja (hombreras y mochila del robot). */
+const BOX_STUDS: PartShape[] = [-0.25, 0.25].flatMap((x) =>
+  [-0.5, 0, 0.5].map((z) => cylinder(0.1, 0.09, { offset: [x, 1.02, z], slot: "primary" })),
+);
+
+/**
+ * Caza: ruedas del tren gordas de juguete. La escala afecta también a la pata,
+ * que entra en el fuselaje; cada rueda sube lo que crece su radio para apoyar.
+ */
+export const TOY_JET_GEAR_SCALE = [1.25, 1.25, 1.25] as const;
+export const TOY_JET_NOSE_GEAR_LIFT = 0.15 * 0.25;
+export const TOY_JET_MAIN_GEAR_LIFT = 0.17 * 0.25;
+
+/** Pivotes sobre el fuselaje central del caza (en el robot, la mochila). */
+const MID_BODY_STUDS: PartShape[] = [-0.25, 0.25].flatMap((x) =>
+  [-0.45, 0.45].map((z) => cylinder(0.09, 0.08, { offset: [x, 0.34, z], slot: "primary" })),
+);
+
 export const JUGUETE: Finish = {
   id: "juguete",
   name: "Juguete de plástico",
@@ -202,7 +227,7 @@ export const JUGUETE: Finish = {
       { partId: "sillF", shapes: screws(0.11, [-0.3, 0.3]) },
       { partId: "sillR", shapes: screws(0.11, [-0.3, 0.3]) },
     ],
-    // Moto: ruedas de juguete, pivotes (si se quitan, en los dos kits a la vez) y tornillos.
+    // Moto: ruedas de juguete, pivotes (si se quitan, en los cuatro kits a la vez) y tornillos.
     bike: [
       { partId: "wheelF", scaleShapes: TOY_BIKE_WHEEL_SCALE, vehicleOffset: [0, TOY_BIKE_WHEEL_LIFT, 0] },
       { partId: "wheelR", scaleShapes: TOY_BIKE_WHEEL_SCALE, vehicleOffset: [0, TOY_BIKE_WHEEL_LIFT, 0] },
@@ -212,6 +237,23 @@ export const JUGUETE: Finish = {
       { partId: "sideFairing", shapes: screws(0.05, [-0.2, 0.2]) },
       { partId: "lowerFairing", shapes: screws(0.08, [-0.25, 0.25]) },
       { partId: "swingarm", shapes: screws(0.07, [-0.25, 0.25]) },
+    ],
+    // Camión: ruedas de juguete, pivotes en la caja y tornillos en puertas y cajas de herramientas.
+    truck: [
+      { partId: "wheelF", scaleShapes: TOY_TRUCK_WHEEL_SCALE, vehicleOffset: [0, TOY_TRUCK_WHEEL_LIFT, 0] },
+      { partId: "wheelR", scaleShapes: TOY_TRUCK_WHEEL_SCALE, vehicleOffset: [0, TOY_TRUCK_WHEEL_LIFT, 0] },
+      { partId: "boxF", shapes: BOX_STUDS },
+      { partId: "boxR", shapes: BOX_STUDS },
+      { partId: "door", shapes: screws(0.06, [-0.3, 0.3]) },
+      { partId: "toolbox", shapes: screws(0.4, [-0.3, 0.3]) },
+    ],
+    // Caza: tren de juguete, pivotes en el fuselaje central y tornillos en tomas y motores.
+    jet: [
+      { partId: "noseGear", scaleShapes: TOY_JET_GEAR_SCALE, vehicleOffset: [0, TOY_JET_NOSE_GEAR_LIFT, 0] },
+      { partId: "mainGear", scaleShapes: TOY_JET_GEAR_SCALE, vehicleOffset: [0, TOY_JET_MAIN_GEAR_LIFT, 0] },
+      { partId: "midBody", shapes: MID_BODY_STUDS },
+      { partId: "intake", shapes: screws(0.22, [-0.3, 0.3]) },
+      { partId: "nacelle", shapes: screws(0.25, [-0.4, 0.4]) },
     ],
   },
   ui: { accent: "#FF4757", swatch: "#2F6FED" },

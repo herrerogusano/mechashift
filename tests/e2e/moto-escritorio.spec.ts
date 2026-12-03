@@ -91,6 +91,15 @@ test.describe("moto en escritorio", () => {
         type: "capturas durante la ida (inicio y fin de cada una, ms desde el comienzo)",
         description: during.timesMs.map((t) => t.toFixed(0)).join(" / "),
       });
+      test.info().annotations.push({
+        type: "fotogramas de la ida · mayor hueco (ms) · segunda captura separada",
+        description: `${during.frames} · ${during.maxGapMs.toFixed(0)} · ${during.separated ? "sí" : "no"}`,
+      });
+      // Con un solo fotograma en la ida no hay dos capturas que comparar: falla con un mensaje claro.
+      expect(
+        during.frames,
+        `la ida solo dibujó ${during.frames} fotograma(s) (mayor hueco ${during.maxGapMs.toFixed(0)} ms): hacen falta 2 para comprobar que hay animación`,
+      ).toBeGreaterThanOrEqual(2);
       expect(during.states).toEqual(["transforming", "transforming"]);
       annotate("durante la transformación: diffRatio", diffRatio(during.first, during.second));
       expect(diffRatio(during.first, during.second)).toBeGreaterThan(MIN_ANIMATION_DIFF_RATIO);
@@ -199,9 +208,9 @@ test.describe("moto en escritorio", () => {
     expect(errors).toEqual([]);
   });
 
-  test("?vehicle= desconocido o sin rig todavía cae en el coche sin errores", async ({ page }) => {
+  test("?vehicle= desconocido cae en el coche sin errores", async ({ page }) => {
     const errors = collectBrowserErrors(page);
-    for (const raw of ["truck", "moto"]) {
+    for (const raw of ["plane", "moto"]) {
       const scene = await openScene(page, `/?vehicle=${raw}`, { stableFrames: false });
       await expect(scene).toHaveAttribute("data-vehicle", "car");
     }

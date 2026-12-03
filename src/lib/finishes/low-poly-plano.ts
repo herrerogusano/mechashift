@@ -214,6 +214,21 @@ export const LOW_POLY_PLANO: Finish = {
       { partId: "sideFairing", shapes: [pyramid(0.1, 0.24, { offset: [0.1, 0, 0.12], rotation: [0, 0, -H], slot: "accent" })] },
       { partId: "lowerFairing", shapes: [pyramid(0.11, 0.26, { offset: [0.16, 0, 0.1], rotation: [0, 0, -H], slot: "accent" })] },
     ],
+    // Camión: el mismo lenguaje (faldón facetado bajo el parachoques, facetas de acento en
+    // hombreras, mochila y espinillas, y cresta en la cabeza).
+    truck: [
+      { partId: "bumper", shapes: [prism3(0.16, 1.8, { offset: [0, -0.2, 0.02], rotation: [0, 0, H], slot: "secondary" })] },
+      { partId: "boxF", shapes: [pyramid(0.14, 0.3, { offset: [0.6, 0.1, 0.35], rotation: [0, 0, -H], slot: "accent" })] },
+      { partId: "boxR", shapes: [pyramid(0.14, 0.3, { offset: [0.6, 0.1, -0.35], rotation: [0, 0, -H], slot: "accent" })] },
+      { partId: "mudguard", shapes: [pyramid(0.11, 0.26, { offset: [0.5, 0, 0.3], rotation: [0, 0, -H], slot: "accent" })] },
+      { partId: "head", shapes: [pyramid(0.1, 0.22, { offset: [0, 0.36, -0.14], slot: "accent" })] },
+    ],
+    // Caza: lomo facetado sobre el fuselaje central y facetas de acento en tomas y motores.
+    jet: [
+      { partId: "midBody", shapes: [prism3(0.16, 1.2, { offset: [0, 0.34, -0.1], rotation: [H, 0, 0], slot: "secondary" })] },
+      { partId: "intake", shapes: [pyramid(0.1, 0.24, { offset: [0.23, -0.08, 0.2], rotation: [0, 0, -H], slot: "accent" })] },
+      { partId: "nacelle", shapes: [pyramid(0.11, 0.26, { offset: [0.26, 0.05, -0.2], rotation: [0, 0, -H], slot: "accent" })] },
+    ],
   },
   ui: { accent: "#E4573D", swatch: "#FFD166" },
 };

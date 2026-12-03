@@ -8,6 +8,8 @@
 
 import { BIKE_RIG } from "@/lib/rigs/bike";
 import { CAR_RIG } from "@/lib/rigs/car";
+import { JET_RIG } from "@/lib/rigs/jet";
+import { TRUCK_RIG } from "@/lib/rigs/truck";
 import type { Rig } from "@/lib/rigs/types";
 
 export const VEHICLE_IDS = ["car", "bike", "truck", "jet"] as const;
@@ -26,6 +28,8 @@ export const VEHICLE_NAMES: Readonly<Record<VehicleId, string>> = {
 export const RIGS: Readonly<Partial<Record<VehicleId, Rig>>> = {
   car: CAR_RIG,
   bike: BIKE_RIG,
+  truck: TRUCK_RIG,
+  jet: JET_RIG,
 };
 
 export const DEFAULT_VEHICLE_ID: VehicleId = "car";
