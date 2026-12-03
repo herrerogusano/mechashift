@@ -1,10 +1,9 @@
 "use client";
 
-import type { CSSProperties } from "react";
-
 import { FINISH_IDS, getFinish, type FinishId } from "@/lib/finishes";
 import { SHORTCUT_KEYS } from "@/lib/ui/shortcuts";
 
+import { FinishSwatch } from "../ui/FinishSwatch";
 import { KeyHint } from "../ui/KeyHint";
 import { useRadioGroupKeys } from "../ui/radio-group";
 
@@ -13,10 +12,7 @@ interface FinishSelectProps {
   readonly onChange: (id: FinishId) => void;
   /** Bloqueado mientras las piezas se mueven. */
   readonly disabled: boolean;
-  /**
-   * Nombre del acabado activo junto al título, en lugar de la etiqueta sobre
-   * la opción marcada (hoja de móvil).
-   */
+  /** Nombre completo del acabado activo junto al título (hoja de móvil). */
   readonly showActiveName?: boolean;
 }
 
@@ -24,14 +20,16 @@ const ALWAYS = () => true;
 const NEVER = () => false;
 
 /**
- * Selector de acabado de la maqueta 05: grupo de siete opciones circulares con
- * el nombre corto del activo encima. La tecla A pasa al siguiente acabado.
- * Mientras las piezas se mueven, las opciones quedan desactivadas.
+ * Selector de acabado (estilo visual): grupo de siete opciones, cada una con
+ * una miniatura del estilo (`FinishSwatch`) y su nombre a la vista, en el
+ * cristal de la maqueta 05. Se distingue de las paletas rápidas, que son tiras
+ * de cuatro colores dentro del editor de colores. La tecla A pasa al siguiente
+ * acabado. Mientras las piezas se mueven, las opciones quedan desactivadas.
  */
 export function FinishSelect({ value, onChange, disabled, showActiveName = false }: FinishSelectProps) {
   const { register, onKeyDown } = useRadioGroupKeys(FINISH_IDS, value, disabled ? NEVER : ALWAYS, onChange);
   return (
-    <div className="hud-dock-group">
+    <div className="hud-dock-group hud-finish">
       <h2 className="hud-dock-title">
         Acabado <KeyHint>{SHORTCUT_KEYS.nextFinish}</KeyHint>
         {showActiveName ? (
@@ -50,7 +48,6 @@ export function FinishSelect({ value, onChange, disabled, showActiveName = false
         {FINISH_IDS.map((id) => {
           const finish = getFinish(id);
           const checked = id === value;
-          const style = { "--a": finish.ui.accent, "--b": finish.ui.swatch } as CSSProperties;
           return (
             <button
               key={id}
@@ -60,16 +57,16 @@ export function FinishSelect({ value, onChange, disabled, showActiveName = false
               aria-checked={checked}
               aria-disabled={disabled ? true : undefined}
               aria-label={finish.name}
+              title={finish.name}
               tabIndex={checked ? 0 : -1}
               className="hud-acab-b"
-              style={style}
               data-finish-option={id}
               onClick={() => {
                 if (!disabled) onChange(id);
               }}
             >
-              <i aria-hidden="true" />
-              <span className="hud-acab-tip" aria-hidden="true">
+              <FinishSwatch finishId={id} className="hud-acab-thumb" />
+              <span className="hud-acab-label" aria-hidden="true">
                 {finish.shortName}
               </span>
             </button>

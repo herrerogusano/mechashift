@@ -262,6 +262,8 @@ describe("director de la escena: lente en pantallas compactas", () => {
     expect(bounds.bottom, `${label}: abajo`).toBeLessThanOrEqual(PHONE_SAFE.bottom + EPS);
     expect(bounds.left, `${label}: izquierda`).toBeGreaterThanOrEqual(PHONE_SAFE.side - EPS);
     expect(bounds.right, `${label}: derecha`).toBeLessThanOrEqual(1 - PHONE_SAFE.side + EPS);
+    // El centro de la plataforma (eje de la órbita) queda en el centro horizontal de la zona.
+    expect(director.platformScreenPoint(camera).x, `${label}: plataforma centrada`).toBeCloseTo(0.5, 9);
   }
 
   for (const rig of [CAR_RIG, TRUCK_RIG, JET_RIG]) {

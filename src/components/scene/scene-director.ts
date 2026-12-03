@@ -92,6 +92,12 @@ export interface DirectorFlags {
  * (o izquierdo) y 1 el inferior (o derecho). Fuera de `[0, 1]`, el rig se sale
  * del lienzo por ese lado.
  */
+/** Punto del lienzo en fracciones, como `ScreenBounds` (0 arriba o a la izquierda). */
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
 export interface ScreenBounds {
   readonly top: number;
   readonly bottom: number;
@@ -391,6 +397,7 @@ export class SceneDirector {
       elapsed: this.environmentClock,
       progress: p,
       state,
+      reducedMotion: this.flags.reducedMotion,
       part: this.partLookup,
       partIds: runtime.partIds,
       anchors: runtime.anchors,
@@ -399,7 +406,7 @@ export class SceneDirector {
 
     const pipeline = this.pipeline;
     const render = () => {
-      if (pipeline) pipeline.render({ state });
+      if (pipeline) pipeline.render({ state, reducedMotion: this.flags.reducedMotion });
       else gl.render(scene, camera);
     };
     if (this.shake > 0) {
@@ -462,6 +469,17 @@ export class SceneDirector {
       right = Math.max(right, x);
     }
     return { top, bottom, left, right };
+  }
+
+  /**
+   * Diagnóstico: centro de la plataforma (el origen, sobre el eje de la órbita)
+   * proyectado en el lienzo, en fracciones como `ScreenBounds`, con la lente y
+   * sin la sacudida de cámara.
+   */
+  platformScreenPoint(camera: Camera): ScreenPoint {
+    camera.updateMatrixWorld();
+    const point = this.boundsCorner.set(0, 0, 0).project(camera);
+    return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
   }
 
   private applySize(gl: WebGLRenderer): void {
@@ -591,7 +609,6 @@ export class SceneDirector {
       applied.aspect === camera.aspect &&
       applied.lens.zoom === lens.zoom &&
       applied.lens.shift === lens.shift &&
-      applied.lens.shiftX === lens.shiftX &&
       camera.zoom === lens.zoom
     ) {
       return;
@@ -600,9 +617,10 @@ export class SceneDirector {
     camera.zoom = lens.zoom;
     // `setViewOffset` fija `aspect = fullWidth / fullHeight`: el tamaño total se da en la
     // proporción del lienzo (ancho `aspect`, alto 1) para no deformar la imagen. Al
-    // redimensionar, R3F cambia `aspect` y la lente se vuelve a aplicar con el nuevo.
-    if (lens.shift === 0 && lens.shiftX === 0) camera.clearViewOffset();
-    else camera.setViewOffset(camera.aspect, 1, lens.shiftX * camera.aspect, lens.shift, camera.aspect, 1);
+    // redimensionar, R3F cambia `aspect` y la lente se vuelve a aplicar con el nuevo. Sin
+    // desplazamiento horizontal: el eje de la órbita queda en el centro del lienzo.
+    if (lens.shift === 0) camera.clearViewOffset();
+    else camera.setViewOffset(camera.aspect, 1, 0, lens.shift, camera.aspect, 1);
     camera.updateProjectionMatrix();
   }
 

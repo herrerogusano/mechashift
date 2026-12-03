@@ -141,6 +141,7 @@ function frame(overrides: Partial<EnvironmentFrame> = {}, rig: Rig = CAR_RIG): E
     elapsed: 1.25,
     progress: 0.5,
     state: "transforming",
+    reducedMotion: false,
     part: (id) => parts.get(id),
     partIds: [...parts.keys()],
     anchors: { wheels: rig.wheelPartIds, hands: rig.handPartIds, head: rig.headPartId },
@@ -410,7 +411,7 @@ describe("efectos de los acabados", () => {
       camera: new PerspectiveCamera(),
       quality,
     });
-    pipeline.render({ state: "vehicle" });
+    pipeline.render({ state: "vehicle", reducedMotion: false });
     return { calls, renderer, detail, cleanup: () => (pipeline.dispose(), set.dispose()) };
   }
 

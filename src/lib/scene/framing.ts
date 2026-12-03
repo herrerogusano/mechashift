@@ -104,20 +104,20 @@ export interface SafeArea {
 }
 
 /**
- * Ajuste de la proyección: `zoom` (menor que 1 aleja la imagen), `shift`,
+ * Ajuste de la proyección: `zoom` (menor que 1 aleja la imagen) y `shift`,
  * desplazamiento vertical de la imagen hacia arriba como fracción del alto del
- * lienzo, y `shiftX`, desplazamiento horizontal hacia la izquierda como
- * fracción del ancho. Solo escala y desplaza la imagen: no cambia su
- * proporción.
+ * lienzo. No hay desplazamiento horizontal: el eje de la órbita (el centro de
+ * la plataforma) queda siempre en el centro horizontal del lienzo, que es el de
+ * la zona visible (márgenes laterales iguales). Solo escala y desplaza la
+ * imagen: no cambia su proporción.
  */
 export interface Lens {
   readonly zoom: number;
   readonly shift: number;
-  readonly shiftX: number;
 }
 
 /** Sin ajuste: la proyección del diseño (escritorio). */
-export const NEUTRAL_LENS: Lens = { zoom: 1, shift: 0, shiftX: 0 };
+export const NEUTRAL_LENS: Lens = { zoom: 1, shift: 0 };
 
 /**
  * Extremos de la caja del rig proyectada en coordenadas normalizadas de
@@ -136,11 +136,16 @@ export const MAX_LENS_ZOOM = 1;
 /**
  * Lente que encaja unos extremos en la zona visible: el zoom más grande (como
  * mucho `maxZoom`) con el que caben a lo alto y a lo ancho, y el
- * desplazamiento que los centra en la zona. Con datos no válidos devuelve la
- * lente neutra.
+ * desplazamiento vertical que los centra en la zona a lo alto. Con datos no
+ * válidos devuelve la lente neutra.
  *
- * Con la lente, un punto en `(x, y)` (NDC) pasa a
- * `(zoom · x − 2 · shiftX, zoom · y + 2 · shift)`.
+ * A lo ancho no se desplaza la imagen: la cámara mira al eje de la órbita, que
+ * se proyecta en `x = 0`, y así la plataforma queda en el centro horizontal de
+ * la zona visible. En la vista de tres cuartos la caja del rig no es simétrica
+ * respecto a ese eje; el zoom horizontal se calcula con el lado más alejado,
+ * para que quepa entera con el eje centrado.
+ *
+ * Con la lente, un punto en `(x, y)` (NDC) pasa a `(zoom · x, zoom · y + 2 · shift)`.
  */
 export function fitLens(extents: NdcExtents, safe: SafeArea, maxZoom: number = MAX_LENS_ZOOM): Lens {
   const { minX, maxX, minY, maxY } = extents;
@@ -152,18 +157,18 @@ export function fitLens(extents: NdcExtents, safe: SafeArea, maxZoom: number = M
   const yBottom = 1 - 2 * safe.bottom;
   const xLimit = 1 - 2 * Math.min(Math.max(safe.side, 0), 0.45);
   const zoomY = (yTop - yBottom) / (maxY - minY);
-  const zoomX = (2 * xLimit) / (maxX - minX);
+  const halfWidth = Math.max(Math.abs(minX), Math.abs(maxX));
+  const zoomX = halfWidth > 0 ? xLimit / halfWidth : maxZoom;
   const zoom = Math.min(maxZoom, zoomY, zoomX);
   const shift = ((yTop + yBottom) / 2 - (zoom * (maxY + minY)) / 2) / 2;
-  const shiftX = (zoom * (maxX + minX)) / 4;
-  return { zoom, shift, shiftX };
+  return { zoom, shift };
 }
 
 /** Lente intermedia entre la de vehículo (`t = 0`) y la de robot (`t = 1`). */
 export function mixLens(a: Lens, b: Lens, t: number): Lens {
   // Con esta forma, `t = 0` y `t = 1` dan exactamente `a` y `b`.
   const mix = (x: number, y: number) => x * (1 - t) + y * t;
-  return { zoom: mix(a.zoom, b.zoom), shift: mix(a.shift, b.shift), shiftX: mix(a.shiftX, b.shiftX) };
+  return { zoom: mix(a.zoom, b.zoom), shift: mix(a.shift, b.shift) };
 }
 
 /** Une los extremos de varias proyecciones. */

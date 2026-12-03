@@ -14,8 +14,9 @@ import {
   type CSSProperties,
 } from "react";
 
-import { FINISH_CUES, reducedMotionCues, revertCues, transformCues } from "@/lib/audio/cues";
+import { SoundDirector, type PlayedSoundEvent } from "@/lib/audio/director";
 import { SoundEngine } from "@/lib/audio/engine";
+import { timbreFor } from "@/lib/audio/timbre";
 import { getFinish, nextFinishId, parseFinishId, type FinishId } from "@/lib/finishes";
 import type { ColorZone, ZoneColors } from "@/lib/finishes/types";
 import type { AuthMode, Credentials } from "@/lib/garage/auth";
@@ -65,8 +66,8 @@ import {
 import { DebugPanel } from "./DebugPanel";
 import { FinishBackOverlay, FinishFrontOverlay } from "./FinishOverlays";
 import { FinishSelect } from "./FinishSelect";
-import { REDUCED_FADE_OUT, TransformController } from "./transform-controller";
-import type { ScreenBounds } from "./scene-director";
+import { TransformController } from "./transform-controller";
+import type { ScreenBounds, ScreenPoint } from "./scene-director";
 import { TransformScene, type GpuInfo } from "./TransformScene";
 
 const BUTTON_LABEL: Readonly<Record<TransformState, string>> = {
@@ -86,6 +87,28 @@ function closestMatch(target: EventTarget | null, selector: string): boolean {
 
 function formatProgress(progress: number): string {
   return progress.toFixed(3).replace(".", ",");
+}
+
+/**
+ * Diagnóstico (`?debug=1`): nombre del evento de `window` con cada suceso de
+ * sonido que suena (para comprobar en el navegador que no se adelanta).
+ */
+export const SOUND_DEBUG_EVENT = "mechashift:sound";
+
+function publishSoundEvent({ event, progress, when, contextTime }: PlayedSoundEvent): void {
+  window.dispatchEvent(
+    new CustomEvent(SOUND_DEBUG_EVENT, {
+      detail: {
+        id: event.id,
+        kind: event.kind,
+        threshold: event.threshold,
+        direction: event.direction,
+        progress,
+        when,
+        contextTime,
+      },
+    }),
+  );
 }
 
 function formatGpuInfo(info: GpuInfo): string {
@@ -210,6 +233,10 @@ export function TransformStage() {
   const [sound] = useState(() => new SoundEngine());
   const [soundOn, setSoundOn] = useState(false);
   useEffect(() => () => sound.dispose(), [sound]);
+  const [soundDirector] = useState(() => new SoundDirector(sound));
+  // Con `?debug=1`, cada suceso de sonido se publica como `SOUND_DEBUG_EVENT` en `window`.
+  useEffect(() => soundDirector.setListener(debug ? publishSoundEvent : null), [soundDirector, debug]);
+  useEffect(() => sound.setTimbre(timbreFor(finishId)), [sound, finishId]);
 
   const [transformCount, setTransformCount] = useState(0);
 
@@ -312,7 +339,8 @@ export function TransformStage() {
     (id: FinishId) => {
       if (id === finishId || isMoving(controller.getState())) return;
       setChosenFinishId(id);
-      sound.playOneShot(FINISH_CUES);
+      sound.setTimbre(timbreFor(id));
+      sound.playFinishChange();
     },
     [controller, finishId, sound],
   );
@@ -345,6 +373,8 @@ export function TransformStage() {
 
   const fadeRef = useRef<HTMLDivElement>(null);
   const flashRef = useRef<HTMLDivElement>(null);
+  // Destello al encajar: el del acabado (el neón lo suaviza) o el del ritmo épico.
+  const flashSpec = finish.effects.flash ?? EPIC_RHYTHM.flash;
   const progressBarRef = useRef<HTMLSpanElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
   const outputRef = useRef<HTMLOutputElement>(null);
@@ -357,15 +387,17 @@ export function TransformStage() {
   useEffect(
     () =>
       controller.on({
+        // El sonido sigue al progreso dibujado (`handleProgressFrame`): aquí solo se prepara la partitura.
         start(target) {
-          if (!sound.enabled) return;
-          const windows = rig.parts.map((part) => part.window);
-          const from = controller.progress;
-          if (controller.reducedMotion) sound.playSequence(reducedMotionCues(target, REDUCED_FADE_OUT));
-          else sound.playSequence(target === 1 ? transformCues(windows, from) : revertCues(windows, from));
+          soundDirector.begin({
+            direction: target === 1 ? 1 : -1,
+            from: controller.progress,
+            windows: rig.parts.map((part) => part.window),
+            reducedMotion: controller.reducedMotion,
+          });
         },
         seek() {
-          sound.stopScheduled();
+          soundDirector.stop();
         },
         fade(opacity) {
           if (fadeRef.current) fadeRef.current.style.opacity = String(opacity);
@@ -379,12 +411,12 @@ export function TransformStage() {
           if (target !== 1 || controller.reducedMotion || !flash) return;
           gsap.fromTo(
             flash,
-            { opacity: EPIC_RHYTHM.flash.peakOpacity },
+            { opacity: flashSpec.peakOpacity },
             { opacity: 0, duration: EPIC_RHYTHM.flash.duration, ease: EPIC_RHYTHM.flash.ease },
           );
         },
       }),
-    [controller, sound, rig, garage],
+    [controller, soundDirector, rig, garage, flashSpec],
   );
 
   // Vista del hangar: el foco va al título al entrar y al botón Transformar al volver al taller.
@@ -495,13 +527,15 @@ export function TransformStage() {
       if (progress === lastShownProgress.current) return;
       lastShownProgress.current = progress;
       if (progressBarRef.current) progressBarRef.current.style.transform = `scaleX(${progress})`;
+      // Los sonidos cuyo umbral cruza este fotograma suenan ahora, con la imagen ya dibujada.
+      soundDirector.frame(progress);
       if (!debug) return;
       if (sliderRef.current && document.activeElement !== sliderRef.current) {
         sliderRef.current.value = String(progress);
       }
       if (outputRef.current) outputRef.current.textContent = formatProgress(progress);
     },
-    [debug],
+    [debug, soundDirector],
   );
 
   const handleGpuInfo = useCallback((info: GpuInfo) => {
@@ -518,15 +552,18 @@ export function TransformStage() {
     element.dataset.sample = String(Number(element.dataset.sample ?? "0") + 1);
   }, []);
 
-  const handleRigBounds = useCallback((bounds: ScreenBounds, progress: number) => {
+  const handleRigBounds = useCallback((bounds: ScreenBounds, progress: number, platform: ScreenPoint) => {
     const element = boundsRef.current;
     if (!element) return;
     const f = (v: number) => v.toFixed(3);
     element.textContent = `Encuadre del rig: arriba ${f(bounds.top)} · abajo ${f(bounds.bottom)} · izquierda ${f(bounds.left)} · derecha ${f(bounds.right)}`;
+    // El centro de la plataforma, solo en atributos: el panel no crece (en horizontal taparía la barra).
     element.dataset.top = f(bounds.top);
     element.dataset.bottom = f(bounds.bottom);
     element.dataset.left = f(bounds.left);
     element.dataset.right = f(bounds.right);
+    element.dataset.platformX = f(platform.x);
+    element.dataset.platformY = f(platform.y);
     // Progreso del fotograma medido y número de muestra: las pruebas esperan dos muestras
     // distintas tomadas con la transformación terminada, no la misma leída dos veces ni una
     // tomada a mitad de la cámara épica.
@@ -628,7 +665,7 @@ export function TransformStage() {
         data-testid="flash"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
-        style={{ background: EPIC_RHYTHM.flash.background, opacity: 0 }}
+        style={{ background: flashSpec.background, opacity: 0 }}
       />
 
       {webglSupport === false ? (

@@ -29,7 +29,7 @@ function screenY(y: number, lens: Lens): number {
 
 /** Fracción del ancho desde la izquierda de una x en NDC con la lente aplicada. */
 function screenX(x: number, lens: Lens): number {
-  return (lens.zoom * x - 2 * lens.shiftX + 1) / 2;
+  return (lens.zoom * x + 1) / 2;
 }
 
 function expectInside(extents: NdcExtents, lens: Lens, safe: SafeArea): void {
@@ -44,14 +44,27 @@ describe("lente para pantallas compactas", () => {
   // Pixel 7 en vertical: telemetría hasta el 14 % y barra desde el 82 %.
   const phone: SafeArea = { top: 0.14, bottom: 0.82, side: 0.025 };
 
-  it("un camión más ancho que el lienzo se aleja hasta caber a lo ancho, con margen, y queda centrado", () => {
+  it("un camión más ancho que el lienzo se aleja hasta caber a lo ancho, con margen, con el eje de la órbita en el centro", () => {
+    // Vista de tres cuartos: la caja no es simétrica respecto al eje de la órbita (x = 0).
     const truck: NdcExtents = { minX: -1.5, maxX: 1.1, minY: -0.4, maxY: 0.3 };
     const lens = fitLens(truck, phone);
-    expect(lens.zoom).toBeCloseTo((2 * (1 - 2 * phone.side)) / 2.6, 12);
+    expect(lens.zoom).toBeCloseTo((1 - 2 * phone.side) / 1.5, 12);
     expectInside(truck, lens, phone);
-    // Llena el ancho con el mismo margen a los dos lados.
+    // El eje de la órbita (la plataforma) queda en el centro horizontal de la zona visible…
+    expect(screenX(0, lens)).toBe(0.5);
+    // …y el lado más alejado del eje toca el margen; el otro queda dentro.
     expect(screenX(truck.minX, lens)).toBeCloseTo(phone.side, 12);
-    expect(screenX(truck.maxX, lens)).toBeCloseTo(1 - phone.side, 12);
+    expect(screenX(truck.maxX, lens)).toBeLessThan(1 - phone.side);
+  });
+
+  it("la plataforma queda en el centro horizontal aunque el rig se desvíe a un lado y quepa sin alejarse", () => {
+    const skewed: NdcExtents = { minX: -0.2, maxX: 0.7, minY: -0.3, maxY: 0.2 };
+    const lens = fitLens(skewed, phone);
+    // Solo zoom y desplazamiento vertical: ningún desplazamiento horizontal que aparte la plataforma.
+    expect(Object.keys(lens).sort()).toEqual(["shift", "zoom"]);
+    expect(lens.zoom).toBe(1);
+    expect(screenX(0, lens)).toBe(0.5);
+    expectInside(skewed, lens, phone);
   });
 
   it("un robot más alto que la zona visible se aleja hasta caber a lo alto y queda centrado en ella", () => {
@@ -78,7 +91,6 @@ describe("lente para pantallas compactas", () => {
     const lens = fitLens({ minX: -0.5, maxX: 0.5, minY: -0.5, maxY: 0.5 }, { top: 0, bottom: 1, side: 0 });
     expect(lens.zoom).toBe(1);
     expect(lens.shift).toBeCloseTo(0, 12);
-    expect(lens.shiftX).toBeCloseTo(0, 12);
   });
 
   it("con datos no válidos devuelve la lente neutra", () => {
@@ -90,14 +102,13 @@ describe("lente para pantallas compactas", () => {
   });
 
   it("mezcla las lentes de vehículo y robot de forma lineal", () => {
-    const a: Lens = { zoom: 0.6, shift: 0.1, shiftX: 0.02 };
-    const b: Lens = { zoom: 0.9, shift: -0.05, shiftX: -0.04 };
+    const a: Lens = { zoom: 0.6, shift: 0.1 };
+    const b: Lens = { zoom: 0.9, shift: -0.05 };
     expect(mixLens(a, b, 0)).toEqual(a);
     expect(mixLens(a, b, 1)).toEqual(b);
     const half = mixLens(a, b, 0.5);
     expect(half.zoom).toBeCloseTo(0.75, 12);
     expect(half.shift).toBeCloseTo(0.025, 12);
-    expect(half.shiftX).toBeCloseTo(-0.01, 12);
   });
 
   it("une extremos y no inventa ninguno sin datos", () => {

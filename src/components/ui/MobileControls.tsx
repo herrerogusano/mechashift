@@ -8,6 +8,7 @@ import { COLOR_ZONES } from "@/lib/ui/colors";
 
 import { FinishSelect } from "../scene/FinishSelect";
 import { PaletteGrid, ZoneFields } from "./ColorControls";
+import { FinishSwatch } from "./FinishSwatch";
 
 /** Sección de la hoja que recibe el foco al abrirla. */
 export type SheetSection = "finish" | "colors";
@@ -32,7 +33,6 @@ interface SheetChipsProps {
  */
 export function SheetChips({ finishId, colors, open, sheetId, finishRef, colorsRef, onToggle }: SheetChipsProps) {
   const finish = getFinish(finishId);
-  const swatch = { "--a": finish.ui.accent, "--b": finish.ui.swatch } as CSSProperties;
   return (
     <>
       <button
@@ -46,7 +46,7 @@ export function SheetChips({ finishId, colors, open, sheetId, finishRef, colorsR
         data-sheet-trigger="finish"
         onClick={() => onToggle("finish")}
       >
-        <i className="hud-sheet-chip-finish" style={swatch} aria-hidden="true" />
+        <FinishSwatch finishId={finishId} className="hud-sheet-chip-finish" />
         <span aria-hidden="true">{finish.shortName}</span>
       </button>
       <button

@@ -155,6 +155,8 @@ export interface EnvironmentFrame {
   readonly elapsed: number;
   readonly progress: number;
   readonly state: TransformState;
+  /** `prefers-reduced-motion`: el entorno no parpadea ni se desplaza. */
+  readonly reducedMotion: boolean;
   /** Grupo de una pieza del rig (para emitir partículas desde ella). */
   part(id: string): Object3D | undefined;
   /** Identificadores de todas las piezas del rig. */
@@ -194,6 +196,8 @@ export interface FinishEnvironment {
 
 export interface PipelineFrame {
   readonly state: TransformState;
+  /** `prefers-reduced-motion`: sin estelas ni efectos que dependan del movimiento. */
+  readonly reducedMotion: boolean;
 }
 
 /** Postproceso: sustituye a `renderer.render(scene, camera)`. */
@@ -230,6 +234,12 @@ export interface EdgeLineColor {
   readonly zone?: ColorZone;
 }
 
+/** Destello de pantalla completa al encajar. */
+export interface FlashSpec {
+  readonly peakOpacity: number;
+  readonly background: string;
+}
+
 export interface FinishEffects {
   /** Multiplicador de la sacudida de cámara al encajar. */
   readonly shakeMultiplier: number;
@@ -237,6 +247,11 @@ export interface FinishEffects {
   /** Intensidad máxima de la luz puntual de los ojos. */
   readonly eyeLight: number;
   readonly edgeLines?: EdgeLinesSpec;
+  /**
+   * Destello al encajar propio del acabado (opacidad máxima y fondo CSS). Sin
+   * él, el del ritmo épico (`EPIC_RHYTHM.flash`).
+   */
+  readonly flash?: FlashSpec;
   /**
    * Postproceso opcional. Si se usa un efecto que no borra el lienzo por sí
    * mismo (por ejemplo `OutlineEffect`), el pipeline debe fijar
