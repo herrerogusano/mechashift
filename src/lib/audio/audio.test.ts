@@ -371,6 +371,36 @@ describe("estructura épica de la ida", () => {
   });
 });
 
+describe("microgolpes del movimiento", () => {
+  it("son sucesos con su propio umbral dentro del tramo de su grupo, en la ida y en la vuelta", () => {
+    for (const score of [transformScore(CAR), revertScore(CAR)]) {
+      const micros = score.filter((e) => e.kind === "micro");
+      const servos = score.filter((e) => e.kind === "servo");
+      expect(micros.length).toBeGreaterThan(servos.length);
+      for (const micro of micros) {
+        const group = Number(micro.id.split("-")[1]);
+        const servo = servos[group - 1];
+        expect(servo, micro.id).toBeDefined();
+        // Después del arranque de su grupo, en el sentido del cambio.
+        expect((micro.direction * (micro.threshold - (servo?.threshold ?? 0)))).toBeGreaterThan(0);
+        expect(micro.threshold).toBeGreaterThan(0);
+        expect(micro.threshold).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("el planificador los emite al cruzar su umbral, no antes: con saltos grandes, solo los cruzados", () => {
+    const score = transformScore(CAR);
+    const micros = score.filter((e) => e.kind === "micro").sort((a, b) => a.threshold - b.threshold);
+    const middle = micros[Math.floor(micros.length / 2)]?.threshold ?? 0.3;
+    const { emitted } = drive(score, 0, [middle]);
+    const emittedMicros = emitted.filter((e) => e.event.kind === "micro");
+    expect(emittedMicros.length).toBeGreaterThan(0);
+    expect(emittedMicros.length).toBeLessThan(micros.length);
+    for (const { event } of emittedMicros) expect(event.threshold).toBeLessThanOrEqual(middle);
+  });
+});
+
 describe("paletas sonoras por acabado", () => {
   const palettes = FINISH_IDS.map((id) => FINISH_PALETTES[id]);
 
@@ -465,6 +495,21 @@ describe("motor de sonido", () => {
       expect(oscillators.length, finish).toBe(1);
       for (const osc of oscillators) expect((osc.stops[0] ?? 0) - (osc.starts[0] ?? 0), finish).toBeLessThan(0.5);
       expect(created.length - oscillators.length, `${finish}: capas de ruido`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("ningún suceso programa sonidos por adelantado: todas sus fuentes empiezan en los primeros 0,25 s", () => {
+    const { engine, context } = fakeEngine();
+    engine.setEnabled(true);
+    const ctx = context();
+    if (!ctx) throw new Error("sin contexto");
+    for (const event of [...transformScore(CAR), ...revertScore(CAR)]) {
+      ctx.currentTime += 1;
+      const before = ctx.sources.length;
+      engine.play([event]);
+      for (const source of ctx.sources.slice(before)) {
+        expect((source.starts[0] ?? 0) - ctx.currentTime, event.id).toBeLessThanOrEqual(0.25);
+      }
     }
   });
 

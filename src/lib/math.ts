@@ -65,3 +65,23 @@ export function parkMiller(seed: number): () => number {
     return state / 2147483647;
   };
 }
+
+/** Valores que se descartan al empezar una secuencia con semilla de texto. */
+const TEXT_SEED_WARM_UP = 4;
+
+/**
+ * Generador con semilla a partir de un texto (por ejemplo, el id de un suceso):
+ * hash FNV-1a de 32 bits y Park-Miller, descartando los primeros valores. Con
+ * semillas parecidas («micro-1-1», «micro-1-2»), Park-Miller daría primeros
+ * valores casi iguales; el hash y el descarte los separan.
+ */
+export function textRandom(text: string): () => number {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i += 1) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const random = parkMiller((hash % 2147482647) + 1);
+  for (let i = 0; i < TEXT_SEED_WARM_UP; i += 1) random();
+  return random;
+}

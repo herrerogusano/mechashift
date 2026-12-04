@@ -27,12 +27,13 @@
  * real aunque haya pocos fotogramas (`enableRealTimeTicker`).
  */
 
-import { clamp01, parkMiller } from "@/lib/math";
+import { clamp01, textRandom } from "@/lib/math";
 import { EPIC_RHYTHM, remap, unmap, type EpicRhythm } from "@/lib/rhythm/epic";
 
 export type SoundKind =
   | "launch"
   | "servo"
+  | "micro"
   | "clank"
   | "rise"
   | "eyes"
@@ -103,6 +104,8 @@ export const START_EPSILON = 1e-3;
 export const MIN_EVENT_GAP = 0.14;
 /** Duración máxima del zumbido de un servo, en segundos. */
 const MAX_SERVO_SECONDS = 1.1;
+/** Microgolpes por segundo de movimiento en un grupo de peso 1. */
+export const MICRO_RATE = 7;
 /** Progreso en el que se encienden los ojos (final de la cámara lenta). */
 export const EYES_ON_PROGRESS = EPIC_RHYTHM.slowMotion.to;
 /** Umbral del sonido del fundido con movimiento reducido: la pose cambia a mitad del fundido. */
@@ -121,6 +124,8 @@ const SHORT_SECONDS = { impact: 3.2, release: 0.5, land: 1.4, fade: 0.8 } as con
 /** Pieza para la partitura: su ventana y su posición estéreo. */
 interface Piece {
   readonly threshold: number;
+  /** Progreso en el que termina de moverse (fin de su ventana en el sentido del cambio). */
+  readonly end: number;
   readonly motion: number;
   readonly pan: number;
 }
@@ -128,6 +133,8 @@ interface Piece {
 /** Grupo de piezas que suenan juntas: el primer umbral que se cruza, cuántas piezas y su posición media. */
 interface Group {
   readonly threshold: number;
+  /** Progreso en el que terminan de moverse sus piezas (media). */
+  readonly end: number;
   readonly count: number;
   /** Segundos que tardan las piezas del grupo en moverse (media). */
   readonly motion: number;
@@ -148,6 +155,7 @@ function groupThresholds(items: readonly Piece[], timeOf: (p: number) => number)
   }
   return groups.map((g) => ({
     threshold: g.threshold,
+    end: g.members.reduce((a, b) => a + b.end, 0) / g.members.length,
     count: g.members.length,
     motion: g.members.reduce((a, b) => a + b.motion, 0) / g.members.length,
     pan: g.members.reduce((a, b) => a + b.pan, 0) / g.members.length,
@@ -159,9 +167,7 @@ function groupThresholds(items: readonly Piece[], timeOf: (p: number) => number)
  * variación pequeña con semilla para que no se repita ni forme una escala.
  */
 function massPitch(kind: SoundKind, index: number, weight: number): number {
-  let seed = 17;
-  for (const char of `${kind}-${index}`) seed = (seed * 31 + char.charCodeAt(0)) % 2147483647;
-  const jitter = parkMiller(seed)() * 2 - 1;
+  const jitter = textRandom(`pitch:${kind}-${index}`)() * 2 - 1;
   return (1.15 - 0.3 * weight) * (1 + PITCH_SPREAD * jitter);
 }
 
@@ -188,13 +194,59 @@ function groupEvents(
   });
 }
 
+/**
+ * Microgolpes del movimiento (cerrojos, dientes de engranajes grandes, piezas
+ * que topan): cada uno es un suceso con su propio umbral, repartido al azar
+ * (con semilla) dentro del tramo de su grupo, así que suena cuando el progreso
+ * dibujado lo cruza, como el resto, y no se programa por adelantado. Unos
+ * `MICRO_RATE` por segundo de movimiento en un grupo de peso 1, con registro y
+ * posición estéreo aleatorios, sin formar series que suban de tono.
+ */
+function microEvents(
+  direction: SoundDirection,
+  groups: readonly Group[],
+  servos: readonly SoundEvent[],
+  intensityOf: (threshold: number) => number,
+): SoundEvent[] {
+  const out: SoundEvent[] = [];
+  groups.forEach((group, i) => {
+    const servo = servos[i];
+    if (!servo) return;
+    const random = textRandom(`micro:${direction}:${i}`);
+    const count = Math.max(1, Math.round(group.motion * MICRO_RATE * servo.weight));
+    const span = group.end - group.threshold;
+    for (let k = 0; k < count; k += 1) {
+      const threshold = group.threshold + span * (0.05 + 0.9 * random());
+      out.push({
+        id: `micro-${i + 1}-${k + 1}`,
+        kind: "micro",
+        threshold,
+        direction,
+        duration: 0.2,
+        weight: 0.25 + 0.35 * random(),
+        pitch: 0.8 + 0.5 * random(),
+        pan: Math.max(-1, Math.min(1, group.pan + (random() - 0.5) * 0.5)),
+        intensity: intensityOf(threshold) * (0.5 + 0.5 * random()),
+      });
+    }
+  });
+  return out;
+}
+
 function single(kind: SoundKind, threshold: number, direction: SoundDirection, duration: number): SoundEvent {
   return { id: kind, kind, threshold, direction, duration, weight: 1, pitch: 1, pan: 0, intensity: 1 };
 }
 
-function pieces(windows: readonly Window[], pans: readonly number[] | undefined, threshold: (w: Window) => number, motion: (w: Window) => number): Piece[] {
+function pieces(
+  windows: readonly Window[],
+  pans: readonly number[] | undefined,
+  threshold: (w: Window) => number,
+  end: (w: Window) => number,
+  motion: (w: Window) => number,
+): Piece[] {
   return windows.map((w, i) => ({
     threshold: threshold(w),
+    end: end(w),
     motion: motion(w),
     pan: pans?.[i] ?? FALLBACK_PANS[i % FALLBACK_PANS.length] ?? 0,
   }));
@@ -214,13 +266,16 @@ export function transformScore(
   const slow = rhythm.slowMotion;
   // Durante la cámara lenta, el movimiento y los encajes bajan para que se oiga la subida.
   const intensityOf = (p: number) => (p >= slow.from ? SLOW_MOTION_DUCK : 1);
-  const starts = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), motion).sort((a, b) => a.threshold - b.threshold);
-  const ends = pieces(windows, pans, (w) => w[1], motion).sort((a, b) => a.threshold - b.threshold);
+  const starts = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), (w) => w[1], motion).sort((a, b) => a.threshold - b.threshold);
+  const ends = pieces(windows, pans, (w) => w[1], (w) => w[1], motion).sort((a, b) => a.threshold - b.threshold);
+  const startGroups = groupThresholds(starts, timeOf);
+  const servos = groupEvents("servo", 1, startGroups, intensityOf);
   // Silencio dramático: `HUSH_SECONDS` antes de llegar a 1.
   const hush = remap(1 - HUSH_SECONDS / rhythm.duration);
   return [
     single("launch", START_EPSILON, 1, timeOf(slow.from)),
-    ...groupEvents("servo", 1, groupThresholds(starts, timeOf), intensityOf),
+    ...servos,
+    ...microEvents(1, startGroups, servos, intensityOf),
     ...groupEvents("clank", 1, groupThresholds(ends, timeOf), intensityOf),
     single("rise", slow.from, 1, timeOf(slow.to) - timeOf(slow.from)),
     single("eyes", EYES_ON_PROGRESS, 1, timeOf(hush) - timeOf(EYES_ON_PROGRESS)),
@@ -239,11 +294,18 @@ export function revertScore(
   const motion = ([t0, t1]: Window) => (t1 - t0) * rhythm.durationBack;
   const full = () => 1;
   // Al bajar, una pieza arranca al cruzar el fin de su ventana y llega al cruzar el inicio.
-  const starts = pieces(windows, pans, (w) => Math.min(1 - START_EPSILON, w[1]), motion).sort((a, b) => b.threshold - a.threshold);
-  const ends = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), motion).sort((a, b) => b.threshold - a.threshold);
+  const starts = pieces(windows, pans, (w) => Math.min(1 - START_EPSILON, w[1]), (w) => Math.max(START_EPSILON, w[0]), motion).sort(
+    (a, b) => b.threshold - a.threshold,
+  );
+  const ends = pieces(windows, pans, (w) => Math.max(START_EPSILON, w[0]), (w) => Math.max(START_EPSILON, w[0]), motion).sort(
+    (a, b) => b.threshold - a.threshold,
+  );
+  const startGroups = groupThresholds(starts, timeOf);
+  const servos = groupEvents("servo", -1, startGroups, full);
   return [
     single("release", 1 - START_EPSILON, -1, SHORT_SECONDS.release),
-    ...groupEvents("servo", -1, groupThresholds(starts, timeOf), full),
+    ...servos,
+    ...microEvents(-1, startGroups, servos, full),
     ...groupEvents("settle", -1, groupThresholds(ends, timeOf), full),
     single("land", 0, -1, SHORT_SECONDS.land),
   ].sort(byCrossing);

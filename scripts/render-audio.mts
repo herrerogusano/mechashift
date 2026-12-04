@@ -2,7 +2,10 @@
  * Graba el sonido de un ciclo completo (ida, reposo y vuelta) a archivos WAV
  * con `OfflineAudioContext`, para escucharlo sin abrir la aplicación.
  *
- *   npm run audio:render -- --out <carpeta fuera del repositorio>
+ *   npm run audio:render -- --out <carpeta fuera del repositorio> [--hits]
+ *
+ * Con `--hits` graba solo encajes aislados de cada acabado (tres pesos por
+ * archivo, `encajes-<acabado>.wav`), para medir lo afinados que son.
  *
  * Usa el código de la aplicación tal cual (`src/lib/audio/offline.ts`, las
  * mismas voces, mezcla e instantes que en vivo, con 60 fotogramas por segundo
@@ -26,6 +29,14 @@ const HOLD_SECONDS = 1.6;
 const TAIL_SECONDS = 1.8;
 
 /** Grabaciones: los siete acabados con el coche (para compararlos) y el camión metálico y el caza infernal. */
+/** Encajes aislados (`--hits`): acabados, e instante (s) y peso de cada uno. */
+const HIT_FINISHES = ["low-poly-plano", "metalico-pulido", "comic", "neon", "juguete", "industrial", "infernal"] as const;
+const HITS: readonly (readonly [number, number])[] = [
+  [0.5, 1],
+  [2, 0.35],
+  [3.5, 0.7],
+];
+
 const TAKES = [
   { vehicle: "car", rig: "CAR_RIG", finish: "low-poly-plano", file: "coche-low-poly.wav" },
   { vehicle: "car", rig: "CAR_RIG", finish: "metalico-pulido", file: "coche-metalico.wav" },
@@ -121,6 +132,49 @@ async function main(): Promise<void> {
     });
     await page.goto(`${ORIGIN}/`);
 
+    // Con `--hits`, solo encajes aislados de cada acabado (para medir lo afinados que son).
+    if (process.argv.includes("--hits")) {
+      for (const finish of HIT_FINISHES) {
+        const result = await page.evaluate(
+          async ({ finish, hits, sampleRate }) => {
+            interface Modules {
+              createVoiceBuffers(context: BaseAudioContext): unknown;
+              playEvent(target: unknown, event: unknown, when: number): void;
+              createMixer(context: BaseAudioContext): { dry: GainNode; reverb: GainNode; reverbReturn: GainNode };
+              paletteFor(id: string): unknown;
+            }
+            const load = (path: string) => import(path) as Promise<unknown>;
+            const modules = {
+              ...((await load("/src/lib/audio/voices.ts")) as object),
+              ...((await load("/src/lib/audio/mixer.ts")) as object),
+              ...((await load("/src/lib/audio/timbre.ts")) as object),
+            } as Modules;
+            const context = new OfflineAudioContext(2, sampleRate * 5, sampleRate);
+            const mixer = modules.createMixer(context);
+            const target = {
+              context,
+              dry: mixer.dry,
+              reverb: mixer.reverb,
+              reverbReturn: mixer.reverbReturn,
+              buffers: modules.createVoiceBuffers(context),
+              palette: modules.paletteFor(finish),
+              sources: [],
+            };
+            hits.forEach(([at, weight], i) => {
+              const event = { id: `clank-${i + 1}`, kind: "clank", threshold: 0.5, direction: 1, duration: 0.6, weight, pitch: 1, pan: 0, intensity: 1 };
+              modules.playEvent(target, event, at);
+            });
+            const buffer = await context.startRendering();
+            return { channels: [Array.from(buffer.getChannelData(0)), Array.from(buffer.getChannelData(1))], sampleRate: buffer.sampleRate };
+          },
+          { finish, hits: HITS, sampleRate: SAMPLE_RATE },
+        );
+        const file = `encajes-${finish}.wav`;
+        writeFileSync(join(out, file), encodeWav(result.channels, result.sampleRate));
+        console.log(`${file}: tres encajes (pesos ${HITS.map(([, w]) => w).join(", ")}) en ${HITS.map(([at]) => `${at} s`).join(", ")}`);
+      }
+      return;
+    }
     for (const take of TAKES) {
       const result = await page.evaluate(
         async ({ take, sampleRate, fps, hold, tail }) => {

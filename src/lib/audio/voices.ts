@@ -29,7 +29,7 @@
  * `AudioContext` (en vivo) y en un `OfflineAudioContext` (grabaciones).
  */
 
-import { parkMiller } from "@/lib/math";
+import { parkMiller, textRandom } from "@/lib/math";
 
 import type { SoundEvent } from "./cues";
 import { REVERB_RETURN, softClipCurve } from "./mixer";
@@ -52,8 +52,6 @@ const CRACKLES_PER_SECOND = 26;
 /** Capa armónica de los golpes graves (diente de sierra con paso bajo): nivel y corte. */
 const HARMONIC_LEVEL = 0.45;
 const HARMONIC_CUTOFF = 1000;
-/** Microgolpes por segundo durante el movimiento de un grupo de peso 1. */
-const MICRO_RATE = 7;
 /** Nivel residual durante el silencio dramático y rampa de entrada en él, en segundos. */
 const HUSH_LEVEL = 0.02;
 const HUSH_FADE = 0.04;
@@ -300,9 +298,7 @@ function noiseBurst(
 
 /** Generador con semilla a partir del id de un suceso y una sal. */
 function seeded(id: string, salt: number): () => number {
-  let seed = 7 + salt * 131;
-  for (const char of id) seed = (seed * 31 + char.charCodeAt(0)) % 2147483647;
-  return parkMiller(seed);
+  return textRandom(`${salt}:${id}`);
 }
 
 /**
@@ -346,11 +342,11 @@ interface MaterialSpec {
 }
 
 const MATERIALS: Readonly<Record<HitMaterial, MaterialSpec>> = {
-  wood: { transient: 1300, body: 100, clunk: [180, 480], q: 2.5, decay: 0.07, grit: 0.1 },
+  wood: { transient: 1300, body: 100, clunk: [300, 950], q: 1.8, decay: 0.07, grit: 0.1 },
   steel: { transient: 2400, body: 68, clunk: [520, 1500], q: 5.5, decay: 0.2, grit: 0.35 },
-  cartoon: { transient: 1700, body: 85, clunk: [150, 420], q: 1.5, decay: 0.06, grit: 0.6 },
-  synth: { transient: 1000, body: 60, clunk: [300, 1200], q: 9, decay: 0.13, grit: 0.5 },
-  plastic: { transient: 1100, body: 110, clunk: [350, 720], q: 3, decay: 0.06, grit: 0.05 },
+  cartoon: { transient: 1700, body: 85, clunk: [260, 800], q: 1.5, decay: 0.06, grit: 0.6 },
+  synth: { transient: 1000, body: 60, clunk: [300, 1200], q: 6, decay: 0.13, grit: 0.5 },
+  plastic: { transient: 1100, body: 110, clunk: [350, 950], q: 2, decay: 0.06, grit: 0.05 },
   iron: { transient: 1900, body: 55, clunk: [300, 1100], q: 4.5, decay: 0.2, grit: 0.65 },
   rock: { transient: 800, body: 46, clunk: [120, 380], q: 1.2, decay: 0.16, grit: 0.55 },
 };
@@ -384,11 +380,13 @@ function impactHit(target: VoiceTarget, out: AudioNode, when: number, mass: numb
   // Cuerpo grave corto: más grave cuanto más masa. Sin capa armónica (sería una serie afinada):
   // para el altavoz de un teléfono, un golpe sordo de ruido grave lo acompaña en medios-graves.
   const body = (spec.body * p * (0.85 + 0.3 * random())) / (0.7 + 0.3 * Math.min(2, m));
-  thump(target, bus, when, body * 1.9, body, 0.05 + 0.02 * m, 0.7 * level, 0.1 + 0.08 * m, false);
+  // Fuera de la saturación: saturar un seno con caída de tono genera armónicos que suenan a nota.
+  // El cuerpo empieza como mucho en 250 Hz: por encima, su caída de tono se oye como una nota en los medios.
+  thump(target, out, when, Math.min(250, body * 1.9), body, 0.05 + 0.02 * m, 0.7 * level, 0.1 + 0.08 * m, false);
   noiseBurst(target, bus, when, {
     type: "lowpass",
-    from: 520,
-    to: 160,
+    from: 380,
+    to: 120,
     q: 0.8,
     attack: 0.002,
     peak: 0.5 * level,
@@ -584,19 +582,17 @@ function heavyMechanics(target: VoiceTarget, out: AudioNode, when: number, durat
 }
 
 /**
- * Microgolpes del movimiento (cerrojos, dientes de engranajes grandes, piezas
- * que topan): en instantes, registros y posiciones aleatorios con semilla,
- * repartidos por todo el tramo, nunca en una serie que suba de tono.
+ * Microgolpe del movimiento (cerrojo, diente de un engranaje grande, pieza que
+ * topa): un golpe pequeño del material de la paleta. Cada uno es un suceso de
+ * la partitura con su propio umbral (`cues.ts`), así que suena cuando el
+ * progreso dibujado lo cruza, nunca programado por adelantado.
  */
-function microHits(target: VoiceTarget, when: number, duration: number, weight: number, pan: number, level: number, random: () => number): void {
-  const count = Math.max(1, Math.round(duration * MICRO_RATE * weight));
-  for (let i = 0; i < count; i += 1) {
-    const at = when + 0.03 + random() * Math.max(0, duration - 0.08);
-    const out = output(target, pan + (random() - 0.5) * 0.5, 0.25);
-    const scale = gain(target, LEVEL.micro * level * (0.5 + 0.5 * random()));
-    scale.connect(out);
-    impactHit(target, scale, at, 0.25 + 0.35 * random(), random);
-  }
+function micro(target: VoiceTarget, event: SoundEvent, when: number): void {
+  const random = seeded(event.id, 8);
+  const out = output(target, event.pan, 0.25);
+  const scale = gain(target, LEVEL.micro * event.intensity);
+  scale.connect(out);
+  impactHit(target, scale, when, event.weight * event.pitch, random);
 }
 
 /** Todas las capas de movimiento de la paleta. */
@@ -644,7 +640,6 @@ function pieces(target: VoiceTarget, event: SoundEvent, when: number): void {
   const out = output(target, event.pan, 0.25);
   paletteMotion(target, out, when, duration, event.direction === 1, LEVEL.motion * level, random() * NOISE_SECONDS);
   heavyMechanics(target, out, when, duration, event.direction === 1, level, random);
-  microHits(target, when, duration, event.weight, event.pan, level, random);
 }
 
 function lock(target: VoiceTarget, event: SoundEvent, when: number, scale: number): void {
@@ -831,6 +826,9 @@ export function playEvent(target: VoiceTarget, event: SoundEvent, when: number):
       return;
     case "servo":
       pieces(target, event, when);
+      return;
+    case "micro":
+      micro(target, event, when);
       return;
     case "clank":
       lock(target, event, when, 1);
