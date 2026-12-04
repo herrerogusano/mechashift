@@ -67,9 +67,9 @@ const LEVEL = {
   launchSub: 0.4,
   launchCrash: 1.6,
   launchPunch: 1.8,
-  motion: 0.24,
-  slide: 0.04,
-  hydraulic: 0.03,
+  motion: 0.7,
+  slide: 0.02,
+  hydraulic: 0.015,
   micro: 0.15,
   lock: 0.6,
   riseNoise: 0.22,
@@ -342,14 +342,23 @@ interface MaterialSpec {
 }
 
 const MATERIALS: Readonly<Record<HitMaterial, MaterialSpec>> = {
-  wood: { transient: 1300, body: 100, clunk: [300, 950], q: 1.8, decay: 0.07, grit: 0.1 },
-  steel: { transient: 2400, body: 68, clunk: [520, 1500], q: 5.5, decay: 0.2, grit: 0.35 },
-  cartoon: { transient: 1700, body: 85, clunk: [260, 800], q: 1.5, decay: 0.06, grit: 0.6 },
-  synth: { transient: 1000, body: 60, clunk: [300, 1200], q: 6, decay: 0.13, grit: 0.5 },
-  plastic: { transient: 1100, body: 110, clunk: [350, 950], q: 2, decay: 0.06, grit: 0.05 },
-  iron: { transient: 1900, body: 55, clunk: [300, 1100], q: 4.5, decay: 0.2, grit: 0.65 },
-  rock: { transient: 800, body: 46, clunk: [120, 380], q: 1.2, decay: 0.16, grit: 0.55 },
+  wood: { transient: 1300, body: 100, clunk: [360, 900], q: 1.8, decay: 0.07, grit: 0.1 },
+  steel: { transient: 2400, body: 68, clunk: [700, 2100], q: 5, decay: 0.22, grit: 0.3 },
+  cartoon: { transient: 1700, body: 85, clunk: [380, 1000], q: 1.4, decay: 0.06, grit: 0.75 },
+  synth: { transient: 1000, body: 60, clunk: [450, 1700], q: 6, decay: 0.13, grit: 0.5 },
+  plastic: { transient: 1100, body: 110, clunk: [520, 1700], q: 1.6, decay: 0.06, grit: 0.05 },
+  iron: { transient: 1900, body: 55, clunk: [330, 1100], q: 4, decay: 0.2, grit: 0.8 },
+  rock: { transient: 800, body: 46, clunk: [340, 800], q: 1.2, decay: 0.16, grit: 0.6 },
 };
+
+/**
+ * Banda del estruendo del arranque y del choque del encaje final: la del clunk
+ * del material, algo más ancha, para que también lleven el color del acabado.
+ */
+function crashBand(target: VoiceTarget): readonly [number, number] {
+  const [low, high] = MATERIALS[target.palette.hit].clunk;
+  return [low * 0.8, high * 1.4];
+}
 
 /**
  * Impacto del material de la paleta: transitorio de ruido muy corto, cuerpo
@@ -385,7 +394,7 @@ function impactHit(target: VoiceTarget, out: AudioNode, when: number, mass: numb
   thump(target, out, when, Math.min(250, body * 1.9), body, 0.05 + 0.02 * m, 0.7 * level, 0.1 + 0.08 * m, false);
   noiseBurst(target, bus, when, {
     type: "lowpass",
-    from: 380,
+    from: 260,
     to: 120,
     q: 0.8,
     attack: 0.002,
@@ -486,7 +495,7 @@ function motionLayer(target: VoiceTarget, out: AudioNode, layer: MotionLayer, wh
     case "chain": {
       // Ritmo constante (sin acelerar): engranaje grande y lento, trinquete de juguete o cadena irregular.
       const source = bufferSource(target, target.buffers.clicks, when, end, offset % 1);
-      const [rate, center, q] = layer.kind === "gears" ? [0.35, 420, 1.2] : layer.kind === "ratchet" ? [0.6, 400, 2.5] : [0.5, 1050, 3];
+      const [rate, center, q] = layer.kind === "gears" ? [0.35, 420, 1.2] : layer.kind === "ratchet" ? [0.6, 650, 2.5] : [0.5, 1050, 3];
       source.playbackRate.setValueAtTime(rate, when);
       const band = filter(target, "bandpass", center * p, q, when);
       source.connect(band);
@@ -501,12 +510,12 @@ function motionLayer(target: VoiceTarget, out: AudioNode, layer: MotionLayer, wh
       return;
     }
     case "synth": {
-      // Barrido de filtro analógico sobre dos sierras graves desafinadas.
-      const sweep = filter(target, "lowpass", 170, 9, when);
-      sweep.frequency.exponentialRampToValueAtTime(1300, when + duration * 0.5);
-      sweep.frequency.exponentialRampToValueAtTime(240, end);
+      // Barrido de filtro analógico (resonante, de 300 Hz a 2,2 kHz) sobre dos sierras desafinadas.
+      const sweep = filter(target, "lowpass", 300, 7, when);
+      sweep.frequency.exponentialRampToValueAtTime(2200, when + duration * 0.5);
+      sweep.frequency.exponentialRampToValueAtTime(420, end);
       for (const detune of [-9, 9]) {
-        const osc = oscillator(target, "sawtooth", 55 * p, when, end);
+        const osc = oscillator(target, "sawtooth", 110 * p, when, end);
         osc.detune.setValueAtTime(detune, when);
         osc.connect(sweep);
       }
@@ -615,7 +624,8 @@ function launch(target: VoiceTarget, event: SoundEvent, when: number): void {
   const punch = oscillator(target, "sawtooth", 50 * Math.max(0.85, palette.pitch), when, when + 0.75);
   punch.frequency.exponentialRampToValueAtTime(30, when + 0.5);
   const punchDrive = drive(target, 0.8);
-  const punchBand = filter(target, "bandpass", 650, 0.6, when);
+  const [punchLow, punchHigh] = crashBand(target);
+  const punchBand = filter(target, "bandpass", Math.sqrt(punchLow * punchHigh), 0.6, when);
   const punchAmp = gain(target, 0);
   attackDecay(punchAmp.gain, when, 0.004, LEVEL.launchPunch * scale, 0.7);
   punch.connect(punchDrive);
@@ -625,7 +635,7 @@ function launch(target: VoiceTarget, event: SoundEvent, when: number): void {
   // Estruendo metálico ancho, a los dos lados, con su color.
   for (const side of [-0.75, 0.75]) {
     const wide = output(target, side, 0.8);
-    metalCrash(target, wide, when + (side > 0 ? 0.011 : 0), random, LEVEL.launchCrash * scale, 1.3, [260, 1700], 4);
+    metalCrash(target, wide, when + (side > 0 ? 0.011 : 0), random, LEVEL.launchCrash * scale, 1.3, crashBand(target), 4);
   }
   // Toneladas que empiezan a moverse: texturas de la paleta y mecanismos pesados en todo el tramo rápido.
   const beds = output(target, 0, 0.35);
@@ -783,7 +793,7 @@ function impact(target: VoiceTarget, event: SoundEvent, when: number): void {
     growlAmp.connect(amp);
     amp.connect(wide);
     // Choque metálico ancho.
-    metalCrash(target, wide, when + (side > 0 ? 0.013 : 0), random, LEVEL.braamCrash * scale, 1.4, [200, 1500], 3.5);
+    metalCrash(target, wide, when + (side > 0 ? 0.013 : 0), random, LEVEL.braamCrash * scale, 1.4, crashBand(target), 3.5);
   }
   // El material del acabado, en grande.
   impactHit(target, out, when, 2.5 * scale, random);

@@ -38,7 +38,8 @@ export async function openAudioModules(page: Page, root: string = process.cwd())
       await route.fulfill({ contentType: "text/html", body: "<!doctype html><meta charset=utf-8><title>audio</title>" });
       return;
     }
-    if (!pathname.startsWith("/src/")) {
+    // `src` y las utilidades de medida de las pruebas (sin dependencias).
+    if (!pathname.startsWith("/src/") && pathname !== "/tests/e2e/utils/tonality.ts") {
       await route.fulfill({ status: 404, body: "" });
       return;
     }

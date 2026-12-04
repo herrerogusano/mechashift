@@ -212,7 +212,8 @@ function microEvents(
   groups.forEach((group, i) => {
     const servo = servos[i];
     if (!servo) return;
-    const random = textRandom(`micro:${direction}:${i}`);
+    // La semilla incluye el tramo y el tamaño del grupo: cada rig (y cada grupo) tiene su propia serie.
+    const random = textRandom(`micro:${direction}:${i}:${group.threshold.toFixed(4)}:${group.end.toFixed(4)}:${group.count}`);
     const count = Math.max(1, Math.round(group.motion * MICRO_RATE * servo.weight));
     const span = group.end - group.threshold;
     for (let k = 0; k < count; k += 1) {

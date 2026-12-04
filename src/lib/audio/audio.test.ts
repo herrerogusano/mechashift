@@ -157,7 +157,7 @@ describe("planificador de sucesos (el progreso dibujado manda)", () => {
     const { emitted } = drive(ida, 0, [0.3, 0.3, 0.25, 0.3, 0.31]);
     const ids = emitted.map((e) => e.event.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(emitted.every((e) => e.event.threshold <= 0.3)).toBe(true);
+    expect(emitted.every((e) => e.event.threshold <= 0.31)).toBe(true);
   });
 
   it("en la vuelta, los umbrales se cruzan bajando", () => {
@@ -387,6 +387,19 @@ describe("microgolpes del movimiento", () => {
         expect(micro.threshold).toBeLessThan(1);
       }
     }
+  });
+
+  it("el registro de los primeros microgolpes no es una serie fija: cambia de un rig a otro y no siempre sube", () => {
+    const firstPitches = RIGS.map((rig) =>
+      transformScore(windowsOf(rig))
+        .filter((e) => e.kind === "micro")
+        .slice(0, 4)
+        .map((e) => e.pitch),
+    );
+    const keys = firstPitches.map((pitches) => pitches.map((p) => p.toFixed(3)).join(","));
+    expect(new Set(keys).size, "series distintas por rig").toBe(RIGS.length);
+    const ascending = firstPitches.filter((pitches) => pitches.every((p, i) => i === 0 || p > (pitches[i - 1] ?? 0)));
+    expect(ascending.length, "rigs con los cuatro primeros en subida").toBeLessThan(RIGS.length);
   });
 
   it("el planificador los emite al cruzar su umbral, no antes: con saltos grandes, solo los cruzados", () => {
