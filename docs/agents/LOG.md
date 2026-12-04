@@ -20,3 +20,8 @@
 | 2026-12-03 | 05c · pruebas rápidas | 2 | PASS | [05c-r2](reviews/05c-r2.md) |
 | 2026-12-03 | 06 · móvil, README y producción | 1 | FAIL | [06-r1](reviews/06-r1.md) |
 | 2026-12-03 | 06 · móvil, README y producción | 2 | PASS | [06-r2](reviews/06-r2.md) |
+| 2026-12-03 | 06b · mejoras | 1 | FAIL | [06b-r1](reviews/06b-r1.md) |
+| 2026-12-03 | 06b · mejoras | 2 | PASS | [06b-r2](reviews/06b-r2.md) (sonido rehecho otra vez a petición del responsable: ronda 3) |
+| 2026-12-04 | 06b · mejoras | 3 | FAIL | [06b-r3](reviews/06b-r3.md) (el responsable autoriza más rondas) |
+| 2026-12-04 | 06b · mejoras | 4 | PASS | [06b-r4](reviews/06b-r4.md) (con recomendaciones que se atienden en la ronda 5) |
+| 2026-12-04 | 06b · mejoras | 5 | PASS | [06b-r5](reviews/06b-r5.md) |

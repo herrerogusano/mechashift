@@ -13,7 +13,7 @@ import { FinishLights } from "./FinishLights";
 import { FinishRuntime } from "./finish-runtime";
 import { GpuReadyProbe } from "./gpu-ready";
 import { RigModel } from "./RigModel";
-import { SceneDirector, type ScreenBounds } from "./scene-director";
+import { SceneDirector, type ScreenBounds, type ScreenPoint } from "./scene-director";
 import type { TransformController } from "./transform-controller";
 
 /** Luz de los ojos: alcance y caída. */
@@ -69,9 +69,10 @@ interface TransformSceneProps {
   /**
    * Diagnóstico: caja del rig en pantalla, cada pocos fotogramas, con el
    * progreso del fotograma en que se midió (una muestra tomada antes de
-   * terminar la ida no es la del plano final).
+   * terminar la ida no es la del plano final) y el centro de la plataforma en
+   * pantalla.
    */
-  readonly onRigBounds?: (bounds: ScreenBounds, progress: number) => void;
+  readonly onRigBounds?: (bounds: ScreenBounds, progress: number, platform: ScreenPoint) => void;
 }
 
 /**
@@ -134,7 +135,7 @@ export function TransformScene({
     frameCount.current += 1;
     if (onRigBounds && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
       const bounds = director.rigScreenBounds(state.camera);
-      if (bounds) onRigBounds(bounds, progress);
+      if (bounds) onRigBounds(bounds, progress, director.platformScreenPoint(state.camera));
     }
     if (onGpuInfo && frameCount.current % GPU_INFO_EVERY_FRAMES === 0) {
       const { memory, programs, render } = state.gl.info;

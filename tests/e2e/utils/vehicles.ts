@@ -216,9 +216,26 @@ export interface ScreenBounds {
  * cámara épica.
  */
 export async function readRigBounds(page: Page, progress: "0.000" | "1.000" = "1.000"): Promise<ScreenBounds> {
+  return (await readRigFrame(page, progress)).bounds;
+}
+
+/** Centro de la plataforma (eje de la órbita) en pantalla, en fracciones del lienzo. */
+export interface ScreenPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * Como `readRigBounds`, pero devuelve además el centro de la plataforma en
+ * pantalla, medido en la misma muestra que la caja.
+ */
+export async function readRigFrame(
+  page: Page,
+  progress: "0.000" | "1.000" = "1.000",
+): Promise<{ bounds: ScreenBounds; platform: ScreenPoint }> {
   const element = page.getByTestId("rig-bounds");
   const seen: { sample: string; value: string }[] = [];
-  const sides = ["top", "bottom", "left", "right"] as const;
+  const sides = ["top", "bottom", "left", "right", "platform-x", "platform-y"] as const;
   await expect
     .poll(
       async () => {
@@ -237,8 +254,11 @@ export async function readRigBounds(page: Page, progress: "0.000" | "1.000" = "1
       { timeout: 60_000, intervals: [250] },
     )
     .toBe(true);
-  const [top, bottom, left, right] = (seen.at(-1)?.value ?? "").split(",").map(Number);
-  return { top: top ?? NaN, bottom: bottom ?? NaN, left: left ?? NaN, right: right ?? NaN };
+  const [top, bottom, left, right, x, y] = (seen.at(-1)?.value ?? "").split(",").map(Number);
+  return {
+    bounds: { top: top ?? NaN, bottom: bottom ?? NaN, left: left ?? NaN, right: right ?? NaN },
+    platform: { x: x ?? NaN, y: y ?? NaN },
+  };
 }
 
 /**

@@ -108,6 +108,8 @@ body {
   --hud-safe-right: env(safe-area-inset-right, 0px);
   /* Alto de la barra compacta de móvil (la hoja se abre justo encima). */
   --hud-dock-h: 64px;
+  /* Escritorio: distancia desde abajo que deja libre el dock (editor de colores y pista encima). */
+  --hud-dock-clear: 146px;
   color: var(--hud-fg);
   font-family: var(--font-grotesk), system-ui, sans-serif;
 }
@@ -361,29 +363,64 @@ body {
   color: var(--hud-mut);
 }
 
+/*
+ * Acabado (estilo visual): cada opción es una miniatura del estilo con su nombre a la vista
+ * (`FinishSwatch`), para que no se confunda con las paletas rápidas (tiras de cuatro colores
+ * dentro del editor de colores). Sustituye a los círculos de dos colores de la maqueta 05, que
+ * se leían como combinaciones de colores (prueba de uso del responsable, tarea 06b).
+ */
 .hud-acab {
   display: flex;
-  gap: 6px;
+  gap: 4px;
 }
 
 .hud-acab-b {
-  position: relative;
-  width: 30px;
-  height: 30px;
-  padding: 0;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 64px;
+  padding: 4px 2px 5px;
   border: 0;
-  border-radius: 50%;
+  border-radius: 12px;
   background: none;
+  color: var(--hud-mut);
+  font-size: 11px;
+  line-height: 1.1;
 }
 
-.hud-acab-b i {
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
+.hud-acab-thumb {
+  display: block;
+  width: 48px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: 9px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.hud-acab-thumb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.hud-acab-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-acab-b:hover {
+  color: #ffffff;
 }
 
 .hud-acab-b[aria-checked="true"] {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.hud-acab-b[aria-checked="true"] .hud-acab-thumb {
   box-shadow: 0 0 0 2px #ffffff;
 }
 
@@ -391,27 +428,8 @@ body {
   cursor: not-allowed;
 }
 
-.hud-acab-b[aria-disabled="true"] i {
+.hud-acab-b[aria-disabled="true"] .hud-acab-thumb {
   opacity: 0.6;
-}
-
-.hud-acab-tip {
-  display: none;
-}
-
-.hud-acab-b[aria-checked="true"] .hud-acab-tip {
-  display: block;
-  position: absolute;
-  left: 50%;
-  bottom: calc(100% + 30px);
-  transform: translateX(-50%);
-  white-space: nowrap;
-  font-size: 12px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #ffffff;
-  color: #111111;
-  pointer-events: none;
 }
 
 .hud-sep {
@@ -495,7 +513,8 @@ body {
 .hud-editor {
   position: fixed;
   right: 28px;
-  bottom: calc(var(--hud-safe-bottom) + 136px);
+  /* Encima de la pista «Arrastra para girar», que queda justo sobre el dock. */
+  bottom: calc(var(--hud-safe-bottom) + var(--hud-dock-clear) + 40px);
   z-index: 5;
   width: 340px;
   padding: 14px 16px 16px;
@@ -1156,9 +1175,48 @@ body {
 }
 
 /* Sin sitio a la derecha del dock (que ahora incluye Guardar), la pista sube por encima. */
-@media (max-width: 1400px) {
+/* Sin sitio a la derecha del dock (con las miniaturas de acabado y Guardar), la pista sube por encima. */
+@media (max-width: 1700px) {
   .hud-hint {
-    bottom: calc(var(--hud-safe-bottom) + 108px);
+    bottom: calc(var(--hud-safe-bottom) + var(--hud-dock-clear));
+  }
+}
+
+/*
+ * Escritorio estrecho (tabletas, ventanas pequeñas): el dock no cabe en una fila. Pasa a dos,
+ * acabados arriba y colores, Transformar y Guardar abajo, entre el selector de vehículo y el
+ * borde derecho. Solo con el diseño completo (la barra compacta empieza donde acaba esta condición).
+ */
+@media (min-width: 721px) and (min-height: 501px) and (max-width: 1100px) {
+  .hud-stage {
+    --hud-dock-clear: 232px;
+  }
+
+  .hud-dock {
+    left: 140px;
+    right: 20px;
+    max-width: calc(100% - 160px);
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 10px;
+    column-gap: 14px;
+    padding: 12px 14px;
+  }
+
+  .hud-dock > .hud-sep {
+    display: none;
+  }
+
+  .hud-finish {
+    flex-basis: 100%;
+  }
+
+  .hud-finish .hud-acab {
+    justify-content: center;
+  }
+
+  .hud-go {
+    min-width: 150px;
   }
 }
 
@@ -1402,11 +1460,18 @@ body {
   }
 
   .hud-sheet-chip-finish {
-    width: 22px;
+    display: block;
+    width: 33px;
     height: 22px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%);
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85);
+    overflow: hidden;
+    border-radius: 6px;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55);
+  }
+
+  .hud-sheet-chip-finish svg {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
 
   .hud-sheet-chip-colors {
@@ -1494,17 +1559,24 @@ body {
     color: #ffffff;
   }
 
+  /* En la hoja, las siete miniaturas en dos filas, a lo ancho. */
   .hud-sheet .hud-acab {
-    justify-content: space-between;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .hud-sheet .hud-acab-b {
-    width: 36px;
-    height: 36px;
+    width: auto;
+    gap: 5px;
+    padding: 5px 5px 7px;
+    font-size: 12px;
   }
 
-  .hud-sheet .hud-acab-b[aria-checked="true"] .hud-acab-tip {
-    display: none;
+  .hud-sheet .hud-acab-thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
   }
 
   .hud-sheet .hud-zone-row {
@@ -1564,6 +1636,17 @@ body {
   /* La hoja se abre a la derecha, sin tapar el selector de vehículo. */
   .hud-bottom:has(.hud-sheet) .hud-side {
     visibility: visible;
+  }
+
+  /* La hoja de la derecha es más baja: las siete miniaturas, en una fila. */
+  .hud-sheet .hud-acab {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .hud-sheet .hud-acab-b {
+    padding: 4px 3px 5px;
+    font-size: 10.5px;
   }
 
   .hud-sheet {
